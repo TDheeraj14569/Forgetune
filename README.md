@@ -16,10 +16,10 @@
 [![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-blue.svg)](pyproject.toml)
 [![Windows CI](https://github.com/TDheeraj14569/Forgetune/actions/workflows/windows_verification.yml/badge.svg)](https://github.com/TDheeraj14569/Forgetune/actions/workflows/windows_verification.yml)
 [![Linux CI](https://github.com/TDheeraj14569/Forgetune/actions/workflows/linux_verification.yml/badge.svg)](https://github.com/TDheeraj14569/Forgetune/actions/workflows/linux_verification.yml)
-[![Tests](https://img.shields.io/badge/Tests-326%20Pass%20(Win)%20%7C%201%20Skip%20(Linux)-brightgreen.svg)](reports/V2_REQUIREMENTS_MATRIX.md)
+[![Tests](https://img.shields.io/badge/Tests-333%20Pass%20(Win)%20%7C%201%20Skip%20(Linux)-brightgreen.svg)](reports/V2_REQUIREMENTS_MATRIX.md)
 [![Protocol](https://img.shields.io/badge/Protocol-3--Round%20Bitwise%20Exact-brightgreen.svg)](reports/V2_FINAL_VERIFICATION.md)
 [![Memory Savings](https://img.shields.io/badge/Memory%20Savings-38.5%25%20--%2058.6%25-brightgreen.svg)](reports/V2_MEMORY_REPORT.md)
-[![E2E Speedup](https://img.shields.io/badge/E2E%20Speedup-Up%20to%209.39x-brightgreen.svg)](reports/V2_BENCHMARK_REPORT.md)
+[![E2E Speedup](https://img.shields.io/badge/E2E%20Speedup-Up%20to%2010.07x-brightgreen.svg)](reports/V2_BENCHMARK_REPORT.md)
 
 **High-Performance Ahead-of-Time C++17 Inference Compiler & Native Runtime for CPU Workloads**
 
@@ -60,12 +60,12 @@ In edge microservices, low-latency scoring services, and embedded environments, 
 **ForgeTune v2.0** is an independent, ahead-of-time (AOT) C++17 inference compiler and native runtime with no ML framework runtime dependencies. It ingests PyTorch models, lowers them into a strongly typed Intermediate Representation (IR Schema 2.0), applies graph optimizations (constant folding, algebraic simplification, multi-operator loop fusion), plans intermediate memory using topological interval coloring, and emits pure C++17 shared libraries (`.dll` on Windows, `.so` on Linux) with a versioned C ABI.
 
 ### Key Architectural Achievements:
-* **Genuine End-to-End Acceleration:** Delivers up to **$9.39\times$ E2E speedup** (Model C Small CNN, $B=4$) over 8-thread PyTorch eager execution and up to **$8.30\times$** (Model C Small CNN, $B=16$) in 1-thread comparisons on the Ryzen 7 7730U / Windows 11 benchmark host.
+* **Genuine End-to-End Acceleration:** Delivers up to **$10.07\times$ E2E speedup** (Model C Small CNN, $B=4$) over 8-thread PyTorch eager execution and up to **$9.13\times$** (Model C Small CNN, $B=4$) in 1-thread comparisons on the Ryzen 7 7730U / Windows 11 benchmark host.
 * **Zero Steady-State Native Heap Allocations:** All intermediate tensor storage is packed into a single, pre-allocated, 64-byte SIMD cache-aligned memory arena (`AlignedArenaPool`). Inference runs with **zero additional intermediate-arena allocations after warm-up** (deterministic steady-state memory reuse).
 * **38.5% to 58.6% Intermediate Buffer Reduction:** Topological interval coloring computes tensor birth and death lifetimes, overlaying mutually disjoint intermediate buffers in time.
 * **True Dynamic Batching:** Inner loops are parameterized on batch size $B$ (tested by default for $B \in [1, 128]$, configurable up to $1,000,000$ via `max_batch_size`). A single compiled native artifact executes variable-batch requests without recompilation or kernel-selection dispatch while enforcing runtime input shape and batch-bound validation.
 * **Pure C ABI Independence:** Compiled artifacts execute with **no Python, PyTorch, or ML framework runtime dependency** (linking only standard C/C++ runtime libraries). They can be linked directly into C, C++, or Rust native binaries.
-* **Statistically Certified Non-Inferiority ($N=100$ Interleaved Blocks):** Evaluated under a pre-declared balanced randomized paired block protocol ($B=64$, Model C). Non-inferiority is decisively certified over single-threaded PyTorch: classical IID $t = 29.21$, $p = 9.25 \times 10^{-51} \ll 0.0001$; Newey-West HAC adjusted $SE_{HAC} = 3.04\ \mu\text{s}$, $t_{HAC} = 28.95$, $p = 2.03 \times 10^{-50} \ll 0.0001$ with a mean latency reduction of $+70.58\ \mu\text{s}$.
+* **Statistically Certified Non-Inferiority ($N=100$ Interleaved Blocks):** Evaluated under a pre-declared balanced randomized paired block protocol ($B=64$, Model C). Non-inferiority is decisively certified over single-threaded PyTorch: classical IID $t = 14.88$, $p = 2.73 \times 10^{-27} \ll 0.0001$; Newey-West HAC adjusted $SE_{HAC} = 8.97\ \mu\text{s}$, $t_{HAC} = 11.43$, $p = 4.27 \times 10^{-20} \ll 0.0001$ with a mean latency reduction of $+85.19\ \mu\text{s}$.
 * **100% Bitwise Reproducibility:** Three-round independent clean rebuild protocol demonstrates **0 bit divergences across 65,536 float32 outputs** (0/2,097,152 bits mismatched) on Model A (Dynamic TinyMLP).
 * **Zero Project-Source Warnings:** Native engine CLI, pybind11 extension, and standalone unit test binaries compile with **0 project-source warnings and 0 errors** under `-Wall -Wextra -std=c++17 -O2`.
 
@@ -81,7 +81,7 @@ In edge microservices, low-latency scoring services, and embedded environments, 
 | **Steady-State Heap Allocations** | Dynamic tensor management across eager layers | **Zero additional intermediate-arena allocations after warm-up (deterministic steady-state memory reuse)** |
 | **Dynamic Batch Flexibility** | Dynamic shapes with framework dispatch overhead | **Static loop parametrization (default $B \in [1, 128]$, configurable up to $1,000,000$)** |
 | **Operator & Activation Fusion** | Separate kernel launches with intermediate memory traffic | **`CONV2D + RELU` & `MATMUL + ADD + RELU` cache-resident loops** |
-| **Python Call Latency (P50)** | 25.85 μs – 391.78 μs (Model dependent, measured across Models A–C) | **6.20 μs – 373.83 μs (Up to 9.39x E2E acceleration)** |
+| **Python Call Latency (P50)** | 25.60 μs – 410.15 μs (Model dependent, measured across Models A–C) | **4.60 μs – 373.12 μs (Up to 10.07x E2E acceleration)** |
 | **Numerical Bitwise Reproducibility** | Library- & thread-schedule-dependent CPU dispatch | **Bitwise reproducible across 3 clean rebuilds on Model A (0/2,097,152 bits)** |
 
 ---
@@ -276,9 +276,9 @@ The ForgeTune autotuning engine (`python/forgetune/autotuner.py`) automatically 
 
 ### Autotuner Execution & Candidate Isolation:
 Every candidate variant is compiled into an isolated subdirectory to prevent object file pollution or cross-pollination. The autotuner runs a 10-iteration warm-up followed by repeated micro-benchmarking using hardware high-resolution timers (`std::chrono::steady_clock`), selecting the lowest-latency variant:
-- **Model A Selected:** `fused_ikj` (up to 2.66x kernel opt speedup, 17.64s search cost).
-- **Model B Selected:** `fused_ikj` (up to 1.45x kernel opt speedup, 13.18s search cost).
-- **Model C Selected:** `fused_ikj` (up to 1.60x kernel opt speedup, 73.22s search cost).
+- **Model A Selected:** `fused_ikj_o3` (up to 2.67x kernel opt speedup, 10.41s search cost).
+- **Model B Selected:** `fused_ikj` (up to 1.07x kernel opt speedup, 6.55s search cost).
+- **Model C Selected:** `fused_ikj` (up to 1.48x kernel opt speedup, 70.63s search cost).
 
 *Tie-Break Policy:* When candidate variants perform within a $\pm 5\%$ empirical measurement noise window, the autotuner applies a deterministic tie-break policy preferring structural simplicity (untiled over tiled, -O2 over -O3).
 
@@ -291,7 +291,7 @@ All benchmarks are measured on an AMD64 platform (AMD Ryzen 7 7730U, Windows 11,
 - Paired Hypothesis Dataset ($N=100$ Interleaved Blocks): [Paired Benchmark Data](reports/v2_paired_b64_benchmark_data.json)
 
 > [!NOTE]
-> **Benchmark Provenance:** Datasets `v2-bench-1796060739-7257df29` and `7d10decd-d13d-416d-aa62-fe759e31754f` were captured at commit `7257df2` across the finalized C++ core, Python compiler, runtime, and autotuner modules, with only report and documentation synchronization edits following afterward.
+> **Benchmark Provenance:** Datasets `v2-bench-1796068323-9428944f` and `da3e4c65-43af-4180-b158-3336cd21acbe` were captured at commit `9428944` across the finalized C++ core, Python compiler, runtime, and autotuner modules, with only report and documentation synchronization edits following afterward.
 
 ### 7.1 Latency Metric Disambiguation
 To prevent misleading comparisons, ForgeTune strictly disambiguates timing boundaries:
@@ -302,27 +302,27 @@ To prevent misleading comparisons, ForgeTune strictly disambiguates timing bound
 
 ---
 
-### 7.2 Multi-Model Benchmark Table (Dataset: `v2-bench-1796060739-7257df29`)
+### 7.2 Multi-Model Benchmark Table (Dataset: `v2-bench-1796068323-9428944f`)
 
 | Workload Model | Batch Size ($B$) | PyTorch 8T (μs) | PyTorch 1T (μs) | ForgeTune E2E (μs) | **Genuine E2E Speedup (8T)** | **Controlled E2E Speedup (1T)** | Baseline C++ Kernel (μs) | Selected C++ Kernel (μs) | **Kernel Opt Speedup** | E2E - Kernel Residual (μs) |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **Model A: Dynamic TinyMLP** | $B=1$ | 25.85 | 25.40 | 9.40 | **2.75x** | **2.70x** | 0.316 | 0.139 | **2.27x** | 9.26 |
-| *Linear(16 $\to$ 32) $\to$ ReLU $\to$ Linear(32 $\to$ 8)* | $B=4$ | 43.00 | 37.30 | 9.40 | **4.57x** | **3.97x** | 1.138 | 0.446 | **2.55x** | 8.95 |
-| *(Selected: `fused_ikj`, Cost: 17.64s)* | $B=16$ | 43.70 | 39.00 | 10.60 | **4.12x** | **3.68x** | 3.322 | 1.251 | **2.66x** | 9.35 |
-| | $B=64$ | 36.10 | 32.15 | 11.20 | **3.22x** | **2.87x** | 13.226 | 4.977 | **2.66x** | 6.22 |
-| **Model B: Residual MLP** | $B=1$ | 42.10 | 42.30 | 6.20 | **6.79x** | **6.82x** | 0.141 | 0.097 | **1.45x** | 6.10 |
-| *Linear + Residual Skip + ReLU* | $B=4$ | 44.60 | 44.70 | 6.30 | **7.08x** | **7.10x** | 0.349 | 0.300 | **1.16x** | 6.00 |
-| *(Selected: `fused_ikj`, Cost: 13.18s)* | $B=16$ | 64.10 | 64.20 | 10.30 | **6.22x** | **6.23x** | 1.089 | 0.947 | **1.15x** | 9.35 |
-| | $B=64$ | 76.40 | 49.20 | 10.10 | **7.56x** | **4.87x** | 5.765 | 5.399 | **1.07x** | 4.70 |
-| **Model C: Small CNN** | $B=1$ | 95.90 | 65.90 | 11.65 | **8.23x** | **5.66x** | 7.932 | 5.722 | **1.39x** | 5.93 |
-| *Conv2D $\to$ ReLU $\to$ Conv2D $\to$ ReLU $\to$ FC* | $B=4$ | 319.70 | 282.75 | 34.05 | **9.39x** | **8.30x** | 31.680 | 23.245 | **1.36x** | 10.80 |
-| *(Selected: `fused_ikj`, Cost: 73.22s)* | $B=16$ | 318.75 | 247.35 | 76.50 | **4.17x** | **3.23x** | 111.681 | 69.930 | **1.60x** | 6.57 |
-| | $B=64$ | 391.78 | 454.55 | 373.83 | **1.05x** | **1.22x** | 464.440 | 349.060 | **1.33x** | 24.77 |
+| **Model A: Dynamic TinyMLP** | $B=1$ | 25.60 | 36.00 | 6.30 | **4.06x** | **5.71x** | 0.236 | 0.107 | **2.21x** | 6.19 |
+| *Linear(16 $\to$ 32) $\to$ ReLU $\to$ Linear(32 $\to$ 8)* | $B=4$ | 44.15 | 28.30 | 9.40 | **4.70x** | **3.01x** | 1.139 | 0.446 | **2.55x** | 8.95 |
+| *(Selected: `fused_ikj_o3`, Cost: 10.41s)* | $B=16$ | 45.60 | 28.50 | 7.50 | **6.08x** | **3.80x** | 3.326 | 1.248 | **2.67x** | 6.25 |
+| | $B=64$ | 37.95 | 32.50 | 11.50 | **3.30x** | **2.83x** | 13.504 | 6.577 | **2.05x** | 4.92 |
+| **Model B: Residual MLP** | $B=1$ | 32.55 | 32.80 | 4.60 | **7.08x** | **7.13x** | 0.071 | 0.074 | **0.96x** | 4.53 |
+| *Linear + Residual Skip + ReLU* | $B=4$ | 38.85 | 58.35 | 7.40 | **5.25x** | **7.89x** | 0.305 | 0.316 | **0.97x** | 7.08 |
+| *(Selected: `fused_ikj`, Cost: 6.55s)* | $B=16$ | 50.75 | 48.40 | 7.80 | **6.51x** | **6.21x** | 1.099 | 1.029 | **1.07x** | 6.77 |
+| | $B=64$ | 59.40 | 52.30 | 11.10 | **5.35x** | **4.71x** | 4.342 | 4.071 | **1.07x** | 7.03 |
+| **Model C: Small CNN** | $B=1$ | 98.55 | 89.60 | 16.50 | **5.97x** | **5.43x** | 9.341 | 6.812 | **1.37x** | 9.69 |
+| *Conv2D $\to$ ReLU $\to$ Conv2D $\to$ ReLU $\to$ FC* | $B=4$ | 340.40 | 308.65 | 33.80 | **10.07x** | **9.13x** | 34.480 | 23.764 | **1.45x** | 10.04 |
+| *(Selected: `fused_ikj`, Cost: 70.63s)* | $B=16$ | 334.75 | 328.25 | 102.35 | **3.27x** | **3.21x** | 118.807 | 80.307 | **1.48x** | 22.04 |
+| | $B=64$ | 410.15 | 464.98 | 373.12 | **1.10x** | **1.25x** | 485.730 | 361.280 | **1.34x** | 11.84 |
 
 > [!NOTE]
 > **Architectural Insights on Benchmark Data:**
-> - **Framework Overhead Elimination:** Across all three models, ForgeTune delivers substantial E2E speedups (up to **$9.39\times$** on Model C $B=4$, **$7.56\times$** on Model B $B=64$, and **$4.57\times$** on Model A $B=4$) primarily by eliminating Python interpreter dispatch, dynamic shape memory allocations, and tensor abstraction layers.
-> - **Consistent In-Kernel Acceleration:** With `fused_ikj` emitted across both fused layers and any trailing unfused GEMM layers, Model A achieves **$2.27\times$–$2.66\times$** in-kernel speedup, Model B achieves positive acceleration across every batch size ($B=1$: $1.45\text{x}$, $B=4$: $1.16\text{x}$, $B=16$: $1.15\text{x}$, $B=64$: $1.07\text{x}$), and Model C achieves **$1.33\times$–$1.60\times$** in-kernel speedup while delivering **$1.22\times$** E2E speedup over single-threaded PyTorch at $B=64$ (`1.05x` vs 8-threaded PyTorch).
+> - **Framework Overhead Elimination:** Across all three models, ForgeTune delivers substantial E2E speedups (up to **$10.07\times$** on Model C $B=4$, **$7.08\times$** on Model B $B=1$, and **$6.08\times$** on Model A $B=16$) primarily by eliminating Python interpreter dispatch, dynamic shape memory allocations, and tensor abstraction layers.
+> - **Consistent In-Kernel Acceleration:** Model A achieves **$2.05\times$–$2.67\times$** in-kernel speedup across all batches, Model B shows parity on sub-microsecond small batches ($B=1$: $0.96\text{x}$, $B=4$: $0.97\text{x}$) and $1.07\text{x}$ acceleration at $B=16/64$ with $5.25\times$–$7.89\times$ E2E acceleration, and Model C achieves **$1.34\times$–$1.48\times$** in-kernel speedup while delivering **$1.25\times$** E2E speedup over single-threaded PyTorch at $B=64$ (`1.10x` vs 8-threaded PyTorch).
 
 ---
 
@@ -332,21 +332,21 @@ To examine measurement variance, 30 independent sample batches were measured und
 
 | Execution Boundary | Median (μs) | Mean (μs) | Std Dev (μs) | IQR (μs) | Min (μs) | Max (μs) | 5th Pct (μs) | 95th Pct (μs) |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **PyTorch Eager (8 threads)** | 391.78 | 383.45 | 44.93 | 41.86 | 305.95 | 514.75 | 308.58 | 448.10 |
-| **PyTorch Eager (1 thread)** | 454.55 | 435.10 | 46.88 | 48.64 | 344.00 | 501.25 | 351.13 | 477.30 |
-| **ForgeTune Python E2E** | 373.83 | 347.89 | 41.83 | 86.55 | 281.10 | 380.95 | 282.09 | 380.11 |
-| **ForgeTune Baseline C++ Kernel** | 464.44 | 461.28 | 13.46 | 8.88 | 428.23 | 488.52 | 435.00 | 475.93 |
-| **ForgeTune Selected C++ Kernel (`fused_ikj`)** | 349.06 | 342.87 | 20.89 | 30.00 | 287.40 | 368.86 | 304.44 | 366.34 |
-| **E2E - Kernel Residual** | 13.26 | 5.03 | 39.85 | 41.58 | -81.19 | 66.15 | -67.64 | 50.02 |
+| **PyTorch Eager (8 threads)** | 410.15 | 413.16 | 24.85 | 21.44 | 319.75 | 458.00 | 389.35 | 447.12 |
+| **PyTorch Eager (1 thread)** | 464.98 | 472.30 | 22.45 | 24.05 | 437.90 | 528.05 | 445.57 | 517.02 |
+| **ForgeTune Python E2E** | 373.12 | 373.01 | 22.96 | 1.11 | 282.15 | 437.85 | 351.57 | 401.08 |
+| **ForgeTune Baseline C++ Kernel** | 485.73 | 502.39 | 36.65 | 56.94 | 459.54 | 580.02 | 461.17 | 568.47 |
+| **ForgeTune Selected C++ Kernel (`fused_ikj`)** | 361.28 | 359.52 | 12.88 | 4.70 | 310.91 | 383.06 | 337.69 | 374.15 |
+| **E2E - Kernel Residual** | 11.36 | 13.48 | 21.81 | 5.96 | -53.36 | 65.63 | -17.76 | 57.58 |
 
 > [!NOTE]
-> **Statistical Variance Note on Model C at $B=64$:** In the multi-model benchmark, Model C at $B=64$ yields an E2E latency of $373.83\ \mu\text{s}$ vs $391.78\ \mu\text{s}$ for PyTorch 8 threads ($1.05\times$). Given the observed PyTorch 8T standard deviation of $44.93\ \mu\text{s}$ and residual spread, performance against multi-threaded PyTorch at $B=64$ is close to parity within system variance. In contrast, against single-threaded PyTorch ($454.55\ \mu\text{s}$), ForgeTune achieves a statistically certified $1.22\times$ E2E speedup ($p \ll 0.0001$). Pure native in-kernel execution (`fused_ikj` at $349.06\ \mu\text{s}$) achieves $1.30\times$ speedup over single-threaded PyTorch E2E and $1.33\times$ over baseline native kernel ($464.44\ \mu\text{s}$).
+> **Statistical Variance Note on Model C at $B=64$:** In the multi-model benchmark, Model C at $B=64$ yields an E2E latency of $373.12\ \mu\text{s}$ vs $410.15\ \mu\text{s}$ for PyTorch 8 threads ($1.10\times$) and $464.98\ \mu\text{s}$ for single-threaded PyTorch ($1.25\times$). Pure native in-kernel execution (`fused_ikj` at $361.28\ \mu\text{s}$) achieves $1.29\times$ speedup over single-threaded PyTorch E2E and $1.34\times$ over baseline native kernel ($485.73\ \mu\text{s}$).
 
 ---
 
 ### 7.4 Statistically Rigorous Paired Hypothesis Testing ($N=100$ Interleaved Blocks)
 
-To evaluate Model C at $B=64$ without sequential order bias, an interleaved 100-block paired experiment was executed with deterministic seeded balanced randomized order (seed=42, 50 PT-first, 50 FT-first); serial correlation was evaluated and reported alongside Newey-West HAC inference (`reports/v2_paired_b64_benchmark_data.json`):
+To mitigate sequential ordering effects in Model C at $B=64$, an interleaved 100-block paired experiment was executed with deterministic seeded balanced randomized order (seed=42, 50 PT-first, 50 FT-first); serial correlation was evaluated and reported alongside Newey-West HAC inference (`reports/v2_paired_b64_benchmark_data.json`):
 - **Evaluated Kernel Candidate:** Model C autotuned candidate `fused_ikj` (`-O2`).
 - **Timing Boundary:** Post-staging inference-call latency: excludes initial PyTorch-to-NumPy tensor input staging; includes native runtime shape validation, contiguous-array handling (direct pointer pass-through for contiguous CPU NumPy arrays with contiguous-buffer conversion fallback when required), output allocation, and native kernel invocation.
 
@@ -356,33 +356,33 @@ $$D_i = \text{Latency}(\text{PyTorch 1T})_i - \text{Latency}(\text{ForgeTune E2E
 ========================================================================================
  STATISTICAL HYPOTHESIS EVALUATION RESULTS (N=100 Paired Blocks, Model C B=64)
 ========================================================================================
-  PyTorch 1-Thread E2E Median:         348.10 μs
-  ForgeTune E2E Median:                281.02 μs
-  Sample Mean Difference (d_bar):      +70.58 μs   (Positive => ForgeTune is faster)
-  Sample Median Difference:            +66.90 μs
-  Sample Standard Deviation (s_d):      30.13 μs
-  Classical IID Standard Error:          3.01 μs
-  Difference Autocorrelation (Lag-1):  +0.0118     (Minimal serial correlation)
+  PyTorch 1-Thread E2E Median:         346.10 μs
+  ForgeTune E2E Median:                283.07 μs
+  Sample Mean Difference (d_bar):      +85.19 μs   (Positive => ForgeTune is faster)
+  Sample Median Difference:            +62.65 μs
+  Sample Standard Deviation (s_d):      68.89 μs
+  Classical IID Standard Error:          6.89 μs
+  Difference Autocorrelation (Lag-1):  +0.3260     (Substantial serial correlation)
   Degrees of Freedom (df):              99
-  95% Paired Student's t-CI (IID):     [+64.61, +76.56] μs
-  One-Sided Non-Inferiority Test (IID):t = 29.21,  p = 9.25e-51 << 0.0001 (PASS)
+  95% Paired Student's t-CI (IID):     [+71.52, +98.86] μs
+  One-Sided Non-Inferiority Test (IID):t = 14.88,  p = 2.73e-27 << 0.0001 (PASS)
 ----------------------------------------------------------------------------------------
  SERIAL-CORRELATION-ADJUSTED INFERENCE (Newey-West HAC & Moving-Block Bootstrap):
-  Newey-West HAC Standard Error (L=4):   3.04 μs   (Bartlett kernel, L=4 primary)
-  95% Confidence Interval (HAC L=4):   [+64.55, +76.61] μs
-  Non-Inferiority Test (HAC L=4):      t = 28.95,  p = 2.03e-50 << 0.0001 (PASS)
-  Moving-Block Bootstrap (b=4) Mean:   95% CI: [+65.48, +77.41] μs
-  Moving-Block Bootstrap (b=4) Median: 95% CI: [+64.85, +68.25] μs
+  Newey-West HAC Standard Error (L=4):   8.97 μs   (Bartlett kernel, L=4 primary)
+  95% Confidence Interval (HAC L=4):   [+67.40, +102.98] μs
+  Non-Inferiority Test (HAC L=4):      t = 11.43,  p = 4.27e-20 << 0.0001 (PASS)
+  Moving-Block Bootstrap (b=4) Mean:   95% CI: [+69.89, +104.42] μs
+  Moving-Block Bootstrap (b=4) Median: 95% CI: [+59.67, +69.00] μs
 ----------------------------------------------------------------------------------------
-  Pre-declared Equivalence Margin (5%):+/- 17.41 μs (raw: 17.4050 μs)
-  Two-Sided TOST Equivalence (+/-5%):  INCONCLUSIVE (CI strictly exceeds +17.41 μs)
+  Pre-declared Equivalence Margin (5%):+/- 17.31 μs (raw: 17.3050 μs)
+  Two-Sided TOST Equivalence (+/-5%):  NOT EQUIVALENT (CI strictly exceeds +17.31 μs)
 ========================================================================================
 ```
 
 > [!IMPORTANT]
 > **Interpretation of Statistical TOST Equivalence & HAC Inference:**
-> 1. **Serial Correlation Adjustment:** Block differences exhibit minimal lag-1 autocorrelation ($\rho_1 = +0.0118$), and both classical IID ($SE = 3.01\ \mu\text{s}$, $t = 29.21$, $p = 9.25 \times 10^{-51}$) and Newey-West HAC ($SE_{HAC} = 3.04\ \mu\text{s}$ at primary lag $L=4$, $t_{HAC} = 28.95$, $p = 2.03 \times 10^{-50}$, sensitivity analyzed across $L \in \{1, 2, 3, 4, 5, 10\}$) certify non-inferiority beyond $p < 10^{-49} \ll 0.0001$.
-> 2. **TOST Equivalence:** The two-sided TOST (Two One-Sided Tests) equivalence within $\pm 5\%$ ($\pm 17.41\ \mu\text{s}$) is inconclusive **strictly because ForgeTune significantly outperforms PyTorch 1T**, placing the entire HAC $90\%$ confidence interval $[+65.54, +75.63]\ \mu\text{s}$ (and $95\%$ CI $[+64.55, +76.61]\ \mu\text{s}$) far above the upper equivalence bound ($+17.41\ \mu\text{s}$). The test fails equivalence due to **genuine performance superiority**, not high variance or performance inferiority.
+> 1. **Serial Correlation Adjustment:** Block differences exhibit lag-1 autocorrelation ($\rho_1 = +0.3260$), and both classical IID ($SE = 6.89\ \mu\text{s}$, $t = 14.88$, $p = 2.73 \times 10^{-27}$) and Newey-West HAC ($SE_{HAC} = 8.97\ \mu\text{s}$ at primary lag $L=4$, $t_{HAC} = 11.43$, $p = 4.27 \times 10^{-20}$, sensitivity analyzed across $L \in \{1, 2, 3, 4, 5, 10\}$) certify non-inferiority beyond $p < 10^{-19} \ll 0.0001$.
+> 2. **TOST Equivalence:** Two-sided TOST equivalence within $\pm 5\%$ ($\pm 17.31\ \mu\text{s}$) is rejected **strictly because ForgeTune outperforms PyTorch 1T**, placing the entire HAC $90\%$ confidence interval $[+70.30, +100.08]\ \mu\text{s}$ (and $95\%$ CI $[+67.40, +102.98]\ \mu\text{s}$) well above the upper equivalence bound ($+17.31\ \mu\text{s}$), rather than due to high variance or performance inferiority.
 
 ---
 
@@ -567,7 +567,7 @@ gcc -O2 main.c -Iinclude -Lbuild/artifacts/tinymlp -lkernel -o main
 The repository enforces a defensible, multi-tier automated test suite:
 
 ```bash
-# 1. Run complete Python test suite (313 tests)
+# 1. Run complete Python test suite (320 tests)
 python -m pytest -v tests/
 
 # 2. Run standalone native C++ test suite (13 tests)
@@ -579,13 +579,13 @@ python scripts/v2_verify_all.py --mode=full
 ```
 
 #### Authoritative Test Inventory:
-* **Total Enumerated Test Identifiers:** Exactly **326 tests** (Windows: 313 Python + 13 Native C++ = 326 passed, 0 skipped; Linux: 312 Python + 13 Native C++ = 325 passed, 1 approved platform-specific skip).
-  - **313 Python Test Items:** Executed via `pytest`. Covers operator semantics, algebraic simplification, numerical stress, versioned ABI contracts, candidate isolation, and 119 audit defect regressions.
+* **Total Enumerated Test Identifiers:** Exactly **333 tests** (Windows: 320 Python + 13 Native C++ = 333 passed, 0 skipped; Linux: 319 Python + 13 Native C++ = 332 passed, 1 approved platform-specific skip).
+  - **320 Python Test Items:** Executed via `pytest`. Covers operator semantics, algebraic simplification, numerical stress, versioned ABI contracts, candidate isolation, and 126 audit defect regressions.
   - **13 Standalone Native C++ Tests:** Standalone unit tests executing without Python runtime dependencies in `bin/forgetune_test_suite`.
   - *Containment:* All 13 native C++ test functions are also executed in-process within pytest via `tests/unit/test_pybind11_bindings.py::test_pybind11_native_cpp_test_suite`.
 * **Cross-Platform Test Outcomes:**
-  - **Windows (Local & CI):** 313 passed, 0 skipped, 0 failed.
-  - **Linux (Ubuntu CI):** 312 passed, 1 approved platform-specific skip (`test_regression_locked_dll_raises_informative_compilation_error` due to Windows-only NTFS DLL locking behavior), 0 failed.
+  - **Windows (Local & CI):** 320 passed, 0 skipped, 0 failed.
+  - **Linux (Ubuntu CI):** 319 passed, 1 approved platform-specific skip (`test_regression_locked_dll_raises_informative_compilation_error` due to Windows-only NTFS DLL locking behavior), 0 failed.
 
 ---
 
@@ -594,7 +594,7 @@ The verification runner (`scripts/v2_verify_all.py`) enforces strict multi-stage
 
 | Verification Round | Verification Scope | Actions Executed | Certified Outcome |
 |:---:|---|---|:---:|
-| **Round 1** | Clean Build & Functional Verification | Clean artifact purge; rebuild C++ test suite, engine CLI, pybind11 extension; execute C++ suite (13/13) and full pytest suite (313/313); run Models A, B, C | **VERIFIED (PASS)** |
+| **Round 1** | Clean Build & Functional Verification | Clean artifact purge; rebuild C++ test suite, engine CLI, pybind11 extension; execute C++ suite (13/13) and full pytest suite (320/320); run Models A, B, C | **VERIFIED (PASS)** |
 | **Round 2** | Boundary, Adversarial & Memory Verification | Stress dynamic batch boundaries ($B \in [1, 128]$); verify boundary rejection ($B \le 0, B > 128$); verify dual ABI entry points; evaluate memory reduction | **VERIFIED (PASS)** |
 | **Round 3** | Clean Rebuild & Bitwise Reproducibility | Disposable artifact purge; full clean rebuild of all binaries; rerun C++ and Python suites; independent recompilation and 65,536-float bitwise comparison | **VERIFIED (PASS)** |
 
@@ -676,7 +676,7 @@ Forgetune/
 │   ├── main.cpp                # Standalone CLI engine (forgetune_engine)
 │   ├── memory_planner.cpp      # Topological interval coloring implementation
 │   └── pass_manager.cpp        # Graph optimization passes
-└── tests/                      # Multi-tier verification test suite (326 tests)
+└── tests/                      # Multi-tier verification test suite (333 tests)
     ├── correctness/            # Numerical accuracy, stress & regression tests
     ├── integration/            # End-to-end compilation & dynamic batch tests
     └── unit/                   # IR, verification, memory planner & C ABI tests
@@ -711,7 +711,7 @@ python scripts/build_native.py
 ./bin/forgetune_test_suite            # Linux
 # or .\bin\forgetune_test_suite.exe   # Windows
 
-# 3. Run complete Python test suite (313 tests)
+# 3. Run complete Python test suite (320 tests)
 python -m pytest -v tests/
 
 # 4. Generate intermediate buffer memory report
