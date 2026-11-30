@@ -1,27 +1,27 @@
 {
   "metadata": {
-    "timestamp": "2026-11-02T20:46:42Z",
+    "timestamp": "2026-11-30T17:59:31Z",
     "os_platform": "win32",
     "python_version": "3.12.14 (main, Aug 14 2026, 15:40:22) [MSC v.1944 64 bit (AMD64)]",
-    "git_commit": "b5781bf5b7e65bfc0ef04ca9a4e4e2a8d5f1af8b",
+    "git_commit": "3b7ec8143e161cebb523670d43946e7977161ff3",
     "git_branch": "v2.0-dev",
     "working_tree_clean": true,
     "source_files_clean": true,
     "dirty_files": [],
-    "harness_description": "ForgeTune Authoritative Test Manifest (306 collected pytest items + 13 native C++ unit tests)"
+    "harness_description": "ForgeTune Authoritative Test Manifest (313 collected pytest items + 13 native C++ unit tests)"
   },
   "summary": {
-    "total_python_tests_collected": 306,
-    "total_python_tests_executed": 306,
-    "python_passed": 306,
+    "total_python_tests_collected": 313,
+    "total_python_tests_executed": 313,
+    "python_passed": 313,
     "python_skipped": 0,
     "python_failed": 0,
     "python_error": 0,
     "python_collection_error": 0,
     "native_cpp_tests": 13,
     "native_cpp_passed": 13,
-    "total_tests_available": 319,
-    "total_passing": 319,
+    "total_tests_available": 326,
+    "total_passing": 326,
     "total_blocked_by_sac": 0,
     "pytest_return_code": 0
   },
@@ -720,6 +720,27 @@
       "outcome": "passed"
     },
     "tests/correctness/test_audit_regressions.py::test_star_import_does_not_shadow_builtin_runtime_error": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_codegen_fused_ikj_and_tiled_variants_on_two_layer_mlp": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_cli_optimize_missing_output_and_json_deep_skip": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_graph_rejects_empty_scalar_shape_and_bad_conv_eval": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_export_frontend_rejects_scalar_0d_input_cleanly": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_autotuner_batch_profile_force_fusion_selection_and_cleanup": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_compiler_partial_and_excessive_tile_bounds_rejected": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_manifest_atomic_cleanup_and_non_dict_rejection": {
       "outcome": "passed"
     },
     "tests/correctness/test_differential.py::test_full_differential_hierarchy": {
