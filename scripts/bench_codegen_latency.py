@@ -29,24 +29,32 @@ from examples.v2_dynamic_tinymlp import DynamicTinyMLP
 from examples.v2_small_cnn import SmallCNN
 
 def compute_stats(samples):
-    s = sorted(samples)
-    n = len(s)
-    med = s[n // 2] if n % 2 != 0 else (s[n // 2 - 1] + s[n // 2]) / 2.0
-    mean = sum(s) / n
-    std = float(np.std(s))
-    q25 = s[n // 4]
-    q75 = s[(3 * n) // 4]
-    iqr = q75 - q25
+    arr = np.asarray(samples, dtype=np.float64)
+    p0, p5, p25, p50, p75, p95, p100 = np.percentile(arr, [0, 5, 25, 50, 75, 95, 100])
+    ddof = 1 if len(arr) > 1 else 0
     return {
-        "median": med,
-        "mean": mean,
-        "std": std,
-        "iqr": iqr,
-        "min": s[0],
-        "max": s[-1],
-        "p5": s[int(0.05 * n)],
-        "p95": s[int(0.95 * n)]
+        "median": float(p50),
+        "mean": float(np.mean(arr)),
+        "std": float(np.std(arr, ddof=ddof)),
+        "std_ddof": ddof,
+        "iqr": float(p75 - p25),
+        "min": float(p0),
+        "max": float(p100),
+        "p5": float(p5),
+        "p95": float(p95),
+        "sample_count": int(len(arr)),
     }
+
+
+def _unload_cdll(lib) -> None:
+    handle = getattr(lib, "_handle", None)
+    if not handle:
+        return
+    import _ctypes
+    if sys.platform == "win32":
+        _ctypes.FreeLibrary(handle)
+    else:
+        _ctypes.dlclose(handle)
 
 def main():
     print("=================================================================")
@@ -185,15 +193,17 @@ def main():
     dll_c_path = compiled_c.manifest()["artifacts"]["shared_library"]
     compiled_c.close()
 
-    # Stage 7: Library loading
+    # Stage 7: Repeated fresh-handle library loading (with explicit unload between loads)
     load_samples = []
     for _ in range(30):
         t0 = time.perf_counter()
-        ctypes.CDLL(dll_a_path)
+        lib = ctypes.CDLL(dll_a_path)
         t1 = time.perf_counter()
+        _unload_cdll(lib)
+        del lib
         load_samples.append((t1 - t0) * 1000.0)
     load_stats = compute_stats(load_samples)
-    print(f"Stage 7 (Library Loading):   median={load_stats['median']:.3f} ms, mean={load_stats['mean']:.3f} ms")
+    print(f"Stage 7 (Repeated Load+Unload): median={load_stats['median']:.3f} ms, mean={load_stats['mean']:.3f} ms")
 
     # Stage 8: Model A B=64 vs Model C B=64 Warmed Inference Disambiguation
     print("\n--- Stage 8 Disambiguation: Model A vs Model C at B=64 ---")

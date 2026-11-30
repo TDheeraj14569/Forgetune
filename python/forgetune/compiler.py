@@ -565,7 +565,8 @@ def compile_model(
     dynamic_batch: bool = False,
     max_batch_size: int = 128,
     max_workspace_bytes: int = 512 * 1024 * 1024,
-    tuning_batch_sizes: Optional[List[int]] = None
+    tuning_batch_sizes: Optional[List[int]] = None,
+    max_tuning_batch_bytes: int = 32 * 1024 * 1024
 ) -> CompiledModel:
     """
     Compiles a PyTorch model into a standalone, correctness-verified native C++ shared library.
@@ -588,6 +589,8 @@ def compile_model(
         raise ValueError(f"Dynamic batch execution requires max_batch_size >= 2 (got max_batch_size={max_batch_size}). For static single-batch execution, set dynamic_batch=False.")
     if type(max_workspace_bytes) is not int or isinstance(max_workspace_bytes, bool) or max_workspace_bytes <= 0:
         raise ValueError(f"max_workspace_bytes must be a strictly positive integer, got {max_workspace_bytes} ({type(max_workspace_bytes).__name__})")
+    if type(max_tuning_batch_bytes) is not int or isinstance(max_tuning_batch_bytes, bool) or max_tuning_batch_bytes <= 0:
+        raise ValueError(f"max_tuning_batch_bytes must be a strictly positive integer, got {max_tuning_batch_bytes} ({type(max_tuning_batch_bytes).__name__})")
     if type(autotune) is not bool:
         raise ValueError(f"autotune must be a bool, got {type(autotune).__name__}")
     if type(dynamic_batch) is not bool:
@@ -627,6 +630,25 @@ def compile_model(
                 f"Cannot override 'compiler_opt_level' ('{compiler_opt_level}') when autotune=True. "
                 "Autotuning explores compiler optimization levels automatically. Set autotune=False for manual optimization level."
             )
+
+    if tuning_batch_sizes is not None:
+        if not autotune:
+            raise ValueError(
+                "Cannot specify 'tuning_batch_sizes' when autotune=False. "
+                "Custom tuning batch profiles apply only during autotuning."
+            )
+        if not dynamic_batch:
+            raise ValueError(
+                "Cannot specify 'tuning_batch_sizes' when dynamic_batch=False. "
+                "Custom tuning batch profiles require dynamic_batch=True."
+            )
+        if not isinstance(tuning_batch_sizes, (list, tuple)) or not tuning_batch_sizes:
+            raise ValueError("tuning_batch_sizes must be a non-empty list of positive integers")
+        for b in tuning_batch_sizes:
+            if type(b) is bool or type(b) is not int or b <= 0:
+                raise ValueError(f"Invalid tuning batch size: {b}")
+            if b > max_batch_size:
+                raise ValueError(f"tuning batch size {b} exceeds max_batch_size {max_batch_size}")
 
     # Enforce CPU execution contract on model parameters, buffers, and example inputs
     for name, p in model.named_parameters():
@@ -701,7 +723,8 @@ def compile_model(
                 oracle=oracle,
                 enable_fusion=enable_fusion,
                 max_workspace_bytes=max_workspace_bytes,
-                tuning_batch_sizes=tuning_batch_sizes
+                tuning_batch_sizes=tuning_batch_sizes,
+                max_tuning_batch_bytes=max_tuning_batch_bytes
             )
             cand_provenance_hash = _get_candidate_provenance_hash(graph_hash, selected_cand)
             cand_dir = os.path.join(output_dir, f"{selected_cand.candidate_id}_{cand_provenance_hash}")

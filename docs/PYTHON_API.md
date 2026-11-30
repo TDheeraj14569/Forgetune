@@ -15,12 +15,13 @@ def compile_model(
     max_autotune_budget: int = 8,
     compiler_opt_level: str = "-O2",
     kernel_variant: Optional[str] = None,
-    enable_fusion: bool = False,
+    enable_fusion: Optional[bool] = None,
     tile_sizes: Optional[Tuple[int, int, int]] = None,
     dynamic_batch: bool = False,
     max_batch_size: int = 128,
     max_workspace_bytes: int = 512 * 1024 * 1024,
-    tuning_batch_sizes: Optional[List[int]] = None
+    tuning_batch_sizes: Optional[List[int]] = None,
+    max_tuning_batch_bytes: int = 32 * 1024 * 1024
 ) -> CompiledModel:
 ```
 
@@ -32,12 +33,13 @@ def compile_model(
 - `max_autotune_budget` (`int`): Maximum number of candidate kernel configurations to evaluate.
 - `compiler_opt_level` (`str`): Native C++ optimization flags (e.g., `"-O2"`, `"-O3"`).
 - `kernel_variant` (`Optional[str]`): Manually specify variant (`"naive_ijk"`, `"loop_ikj"`, `"tiled"`, `"fused_ikj"`, `"fused_tiled"`).
-- `enable_fusion` (`bool`): Whether to enable operator fusion passes.
+- `enable_fusion` (`Optional[bool]`): Fusion policy (`None` evaluates both unfused and fused candidates during autotuning; `True` enables fusion candidates; `False` restricts to unfused candidates).
 - `tile_sizes` (`Optional[Tuple[int, int, int]]`): Tile sizes `(tile_m, tile_n, tile_k)` for tiled variants.
 - `dynamic_batch` (`bool`): When `True`, generates dynamic batch kernel supporting $B \in [1, max\_batch\_size]$.
 - `max_batch_size` (`int`): Upper bound for dynamic batch dimension (default `128`, max `1,000,000`).
 - `max_workspace_bytes` (`int`): Maximum allowed workspace memory (arena + Conv2D scratch) in bytes (default 512 MiB).
-- `tuning_batch_sizes` (`Optional[List[int]]`): Explicit batch sizes to profile during dynamic autotuning (defaults to memory-bounded batch profile).
+- `tuning_batch_sizes` (`Optional[List[int]]`): Explicit batch sizes to profile during dynamic autotuning (requires `autotune=True` and `dynamic_batch=True`; applied consistently across correctness checks, Phase 1 kernel timing, and Phase 2 E2E timing using `mean_of_per_batch_medians`, capped by `max_tuning_batch_bytes`).
+- `max_tuning_batch_bytes` (`int`): Per-tensor memory safety cap (in bytes, default 32 MiB) enforced on custom `tuning_batch_sizes` inputs.
 
 ### Returns:
 - `CompiledModel`: Executable wrapper holding native runtime handle, manifest, and C++ source.

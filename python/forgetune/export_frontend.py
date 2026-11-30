@@ -13,6 +13,25 @@ import numpy as np
 from .graph_adapter import Graph, Node
 from .errors import UnsupportedOpError, InvalidGraphError, InvalidShapeError
 
+def _is_supported_binary_broadcast(lhs_shape: List[int], rhs_shape: List[int]) -> bool:
+    if lhs_shape == rhs_shape:
+        return True
+    if len(lhs_shape) == 2 and len(rhs_shape) == 1 and lhs_shape[1] == rhs_shape[0]:
+        return True
+    if len(lhs_shape) == 2 and len(rhs_shape) == 2 and rhs_shape[0] == 1 and lhs_shape[1] == rhs_shape[1]:
+        return True
+    if len(lhs_shape) == 4:
+        if len(rhs_shape) == 1 and lhs_shape[3] == rhs_shape[0]:
+            return True
+        if len(rhs_shape) == 4 and rhs_shape[0] == 1 and rhs_shape[1] == 1 and rhs_shape[2] == 1 and lhs_shape[3] == rhs_shape[3]:
+            return True
+        if len(rhs_shape) == 3 and lhs_shape[1] == rhs_shape[0] and rhs_shape[1] == 1 and rhs_shape[2] == 1:
+            return True
+        if len(rhs_shape) == 4 and rhs_shape[0] == 1 and lhs_shape[1] == rhs_shape[1] and rhs_shape[2] == 1 and rhs_shape[3] == 1:
+            return True
+    return False
+
+
 def _normalize_commutative_broadcast(a_id: int, b_id: int, target_graph: Graph) -> Tuple[List[int], List[int]]:
     a_shape = target_graph.nodes[a_id].shape
     b_shape = target_graph.nodes[b_id].shape
@@ -34,15 +53,20 @@ def _normalize_commutative_broadcast(a_id: int, b_id: int, target_graph: Graph) 
         else:
             raise InvalidShapeError(f"Cannot broadcast shapes {a_shape} and {b_shape} at dimension {i}")
 
-    def shape_weight(s):
-        w = 1
-        for d in s:
-            w *= (1000 if d == -1 else (d if d > 1 else 1))
-        return w
+    if a_shape == out_s:
+        ordered_ids, lhs_s, rhs_s = [a_id, b_id], a_shape, b_shape
+    elif b_shape == out_s:
+        ordered_ids, lhs_s, rhs_s = [b_id, a_id], b_shape, a_shape
+    else:
+        raise InvalidShapeError(
+            f"Unsupported bidirectional broadcast shapes {a_shape} and {b_shape} -> {out_s}"
+        )
 
-    if len(a_shape) < len(b_shape) or (len(a_shape) == len(b_shape) and shape_weight(a_shape) < shape_weight(b_shape)):
-        return [b_id, a_id], out_s
-    return [a_id, b_id], out_s
+    if not _is_supported_binary_broadcast(lhs_s, rhs_s):
+        raise InvalidShapeError(
+            f"Unsupported broadcast pattern in ForgeTune IR: {lhs_s} and {rhs_s}"
+        )
+    return ordered_ids, out_s
 
 def export_to_forgetune_ir(
     model: torch.nn.Module,

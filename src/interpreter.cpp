@@ -32,59 +32,61 @@ std::vector<float> Interpreter::eval_matmul(
     return out;
 }
 
-std::vector<float> Interpreter::eval_add(
+namespace {
+
+template <typename BinaryFn>
+std::vector<float> eval_binary_broadcast(
     const std::vector<float>& a, const TensorShape& a_shape,
     const std::vector<float>& b, const TensorShape& b_shape,
-    const TensorShape& out_shape) const {
+    const TensorShape& out_shape, const char* op_name, BinaryFn fn) {
 
     size_t out_elements = static_cast<size_t>(out_shape.element_count());
     std::vector<float> out(out_elements, 0.0f);
 
     if (a_shape == b_shape) {
-        // Elementwise exact
         for (size_t i = 0; i < out_elements; ++i) {
-            out[i] = a[i] + b[i];
+            out[i] = fn(a[i], b[i]);
         }
     } else if (a_shape.rank() == 2 && b_shape.rank() == 1 && a_shape.dims[1] == b_shape.dims[0]) {
-        // Bias vector [N] broadcast over [M, N]
         int64_t M = a_shape.dims[0];
         int64_t N = a_shape.dims[1];
         for (int64_t i = 0; i < M; ++i) {
             for (int64_t j = 0; j < N; ++j) {
                 out[static_cast<size_t>(i * N + j)] =
-                    a[static_cast<size_t>(i * N + j)] + b[static_cast<size_t>(j)];
+                    fn(a[static_cast<size_t>(i * N + j)], b[static_cast<size_t>(j)]);
             }
         }
     } else if (a_shape.rank() == 2 && b_shape.rank() == 2 && b_shape.dims[0] == 1 && a_shape.dims[1] == b_shape.dims[1]) {
-        // Bias row [1, N] broadcast over [M, N]
         int64_t M = a_shape.dims[0];
         int64_t N = a_shape.dims[1];
         for (int64_t i = 0; i < M; ++i) {
             for (int64_t j = 0; j < N; ++j) {
                 out[static_cast<size_t>(i * N + j)] =
-                    a[static_cast<size_t>(i * N + j)] + b[static_cast<size_t>(j)];
+                    fn(a[static_cast<size_t>(i * N + j)], b[static_cast<size_t>(j)]);
             }
         }
-    } else if (a_shape.rank() == 4 && b_shape.rank() == 4 && b_shape.dims[0] == 1 &&
-               b_shape.dims[2] == 1 && b_shape.dims[3] == 1 && a_shape.dims[1] == b_shape.dims[1]) {
-        // Channel broadcast [B, C, H, W] + [1, C, 1, 1]
+    } else if (a_shape.rank() == 4 && (
+                   (b_shape.rank() == 1 && a_shape.dims[3] == b_shape.dims[0]) ||
+                   (b_shape.rank() == 4 && b_shape.dims[0] == 1 && b_shape.dims[1] == 1 && b_shape.dims[2] == 1 && a_shape.dims[3] == b_shape.dims[3]))) {
+        // Right-aligned width broadcast [B, C, H, W] op [W] or [1, 1, 1, W]
         int64_t B = a_shape.dims[0];
         int64_t C = a_shape.dims[1];
         int64_t H = a_shape.dims[2];
         int64_t W = a_shape.dims[3];
         for (int64_t bi = 0; bi < B; ++bi) {
             for (int64_t c = 0; c < C; ++c) {
-                float b_val = b[static_cast<size_t>(c)];
                 for (int64_t h = 0; h < H; ++h) {
                     for (int64_t w = 0; w < W; ++w) {
                         size_t idx = static_cast<size_t>(((bi * C + c) * H + h) * W + w);
-                        out[idx] = a[idx] + b_val;
+                        out[idx] = fn(a[idx], b[static_cast<size_t>(w)]);
                     }
                 }
             }
         }
-    } else if (a_shape.rank() == 4 && b_shape.rank() == 1 && a_shape.dims[1] == b_shape.dims[0]) {
-        // Channel broadcast [B, C, H, W] + [C]
+    } else if (a_shape.rank() == 4 && (
+                   (b_shape.rank() == 3 && a_shape.dims[1] == b_shape.dims[0] && b_shape.dims[1] == 1 && b_shape.dims[2] == 1) ||
+                   (b_shape.rank() == 4 && b_shape.dims[0] == 1 && a_shape.dims[1] == b_shape.dims[1] && b_shape.dims[2] == 1 && b_shape.dims[3] == 1))) {
+        // Channel broadcast [B, C, H, W] op [C, 1, 1] or [1, C, 1, 1]
         int64_t B = a_shape.dims[0];
         int64_t C = a_shape.dims[1];
         int64_t H = a_shape.dims[2];
@@ -95,127 +97,34 @@ std::vector<float> Interpreter::eval_add(
                 for (int64_t h = 0; h < H; ++h) {
                     for (int64_t w = 0; w < W; ++w) {
                         size_t idx = static_cast<size_t>(((bi * C + c) * H + h) * W + w);
-                        out[idx] = a[idx] + b_val;
-                    }
-                }
-            }
-        }
-    } else if (a_shape.rank() == 4 && b_shape.rank() == 3 && a_shape.dims[1] == b_shape.dims[0] &&
-               b_shape.dims[1] == 1 && b_shape.dims[2] == 1) {
-        // Channel broadcast [B, C, H, W] + [C, 1, 1]
-        int64_t B = a_shape.dims[0];
-        int64_t C = a_shape.dims[1];
-        int64_t H = a_shape.dims[2];
-        int64_t W = a_shape.dims[3];
-        for (int64_t bi = 0; bi < B; ++bi) {
-            for (int64_t c = 0; c < C; ++c) {
-                float b_val = b[static_cast<size_t>(c)];
-                for (int64_t h = 0; h < H; ++h) {
-                    for (int64_t w = 0; w < W; ++w) {
-                        size_t idx = static_cast<size_t>(((bi * C + c) * H + h) * W + w);
-                        out[idx] = a[idx] + b_val;
+                        out[idx] = fn(a[idx], b_val);
                     }
                 }
             }
         }
     } else {
-        throw InvalidShapeError("Interpreter::eval_add: unsupported broadcasting");
+        throw InvalidShapeError(std::string("Interpreter::") + op_name + ": unsupported broadcasting");
     }
 
     return out;
+}
+
+} // namespace
+
+std::vector<float> Interpreter::eval_add(
+    const std::vector<float>& a, const TensorShape& a_shape,
+    const std::vector<float>& b, const TensorShape& b_shape,
+    const TensorShape& out_shape) const {
+    return eval_binary_broadcast(a, a_shape, b, b_shape, out_shape, "eval_add",
+                                 [](float x, float y) { return x + y; });
 }
 
 std::vector<float> Interpreter::eval_mul(
     const std::vector<float>& a, const TensorShape& a_shape,
     const std::vector<float>& b, const TensorShape& b_shape,
     const TensorShape& out_shape) const {
-
-    size_t out_elements = static_cast<size_t>(out_shape.element_count());
-    std::vector<float> out(out_elements, 0.0f);
-
-    if (a_shape == b_shape) {
-        // Elementwise exact
-        for (size_t i = 0; i < out_elements; ++i) {
-            out[i] = a[i] * b[i];
-        }
-    } else if (a_shape.rank() == 2 && b_shape.rank() == 1 && a_shape.dims[1] == b_shape.dims[0]) {
-        // Vector [N] broadcast over [M, N]
-        int64_t M = a_shape.dims[0];
-        int64_t N = a_shape.dims[1];
-        for (int64_t i = 0; i < M; ++i) {
-            for (int64_t j = 0; j < N; ++j) {
-                out[static_cast<size_t>(i * N + j)] =
-                    a[static_cast<size_t>(i * N + j)] * b[static_cast<size_t>(j)];
-            }
-        }
-    } else if (a_shape.rank() == 2 && b_shape.rank() == 2 && b_shape.dims[0] == 1 && a_shape.dims[1] == b_shape.dims[1]) {
-        // Row [1, N] broadcast over [M, N]
-        int64_t M = a_shape.dims[0];
-        int64_t N = a_shape.dims[1];
-        for (int64_t i = 0; i < M; ++i) {
-            for (int64_t j = 0; j < N; ++j) {
-                out[static_cast<size_t>(i * N + j)] =
-                    a[static_cast<size_t>(i * N + j)] * b[static_cast<size_t>(j)];
-            }
-        }
-    } else if (a_shape.rank() == 4 && b_shape.rank() == 4 && b_shape.dims[0] == 1 &&
-               b_shape.dims[2] == 1 && b_shape.dims[3] == 1 && a_shape.dims[1] == b_shape.dims[1]) {
-        // Channel broadcast [B, C, H, W] * [1, C, 1, 1]
-        int64_t B = a_shape.dims[0];
-        int64_t C = a_shape.dims[1];
-        int64_t H = a_shape.dims[2];
-        int64_t W = a_shape.dims[3];
-        for (int64_t bi = 0; bi < B; ++bi) {
-            for (int64_t c = 0; c < C; ++c) {
-                float b_val = b[static_cast<size_t>(c)];
-                for (int64_t h = 0; h < H; ++h) {
-                    for (int64_t w = 0; w < W; ++w) {
-                        size_t idx = static_cast<size_t>(((bi * C + c) * H + h) * W + w);
-                        out[idx] = a[idx] * b_val;
-                    }
-                }
-            }
-        }
-    } else if (a_shape.rank() == 4 && b_shape.rank() == 1 && a_shape.dims[1] == b_shape.dims[0]) {
-        // Channel broadcast [B, C, H, W] * [C]
-        int64_t B = a_shape.dims[0];
-        int64_t C = a_shape.dims[1];
-        int64_t H = a_shape.dims[2];
-        int64_t W = a_shape.dims[3];
-        for (int64_t bi = 0; bi < B; ++bi) {
-            for (int64_t c = 0; c < C; ++c) {
-                float b_val = b[static_cast<size_t>(c)];
-                for (int64_t h = 0; h < H; ++h) {
-                    for (int64_t w = 0; w < W; ++w) {
-                        size_t idx = static_cast<size_t>(((bi * C + c) * H + h) * W + w);
-                        out[idx] = a[idx] * b_val;
-                    }
-                }
-            }
-        }
-    } else if (a_shape.rank() == 4 && b_shape.rank() == 3 && a_shape.dims[1] == b_shape.dims[0] &&
-               b_shape.dims[1] == 1 && b_shape.dims[2] == 1) {
-        // Channel broadcast [B, C, H, W] * [C, 1, 1]
-        int64_t B = a_shape.dims[0];
-        int64_t C = a_shape.dims[1];
-        int64_t H = a_shape.dims[2];
-        int64_t W = a_shape.dims[3];
-        for (int64_t bi = 0; bi < B; ++bi) {
-            for (int64_t c = 0; c < C; ++c) {
-                float b_val = b[static_cast<size_t>(c)];
-                for (int64_t h = 0; h < H; ++h) {
-                    for (int64_t w = 0; w < W; ++w) {
-                        size_t idx = static_cast<size_t>(((bi * C + c) * H + h) * W + w);
-                        out[idx] = a[idx] * b_val;
-                    }
-                }
-            }
-        }
-    } else {
-        throw InvalidShapeError("Interpreter::eval_mul: unsupported broadcasting");
-    }
-
-    return out;
+    return eval_binary_broadcast(a, a_shape, b, b_shape, out_shape, "eval_mul",
+                                 [](float x, float y) { return x * y; });
 }
 
 std::vector<float> Interpreter::eval_relu(const std::vector<float>& input) const {

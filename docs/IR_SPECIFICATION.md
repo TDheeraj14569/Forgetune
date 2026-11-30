@@ -29,21 +29,23 @@ ForgeTune v2.0 supports single-precision IEEE-754 floating-point:
 
 ### 2.4 ADD
 - **Arity:** 2 inputs: `A`, `B`
-- **Semantics:** Elementwise addition with broadcast support
+- **Semantics:** Elementwise addition with PyTorch right-aligned broadcast support
 - **Supported Broadcasting Rules:**
   1. Equal shapes: `A[B, ...] + B[B, ...] -> C[B, ...]`
   2. Rank-1 bias over rank-2 last dimension: `A[B, N] + B[N] -> C[B, N]`
   3. Rank-2 broadcast row: `A[B, N] + B[1, N] -> C[B, N]`
-  4. Rank-4 channel broadcast: `A[B, C, H, W] + B[C]`, `B[C, 1, 1]`, or `B[1, C, 1, 1]` -> `C[B, C, H, W]`
+  4. Rank-4 width broadcast: `A[B, C, H, W] + B[W]` or `B[1, 1, 1, W] -> C[B, C, H, W]`
+  5. Rank-4 channel broadcast: `A[B, C, H, W] + B[C, 1, 1]` or `B[1, C, 1, 1] -> C[B, C, H, W]`
 
 ### 2.5 MUL
 - **Arity:** 2 inputs: `A`, `B`
-- **Semantics:** Elementwise multiplication with broadcast support
+- **Semantics:** Elementwise multiplication with PyTorch right-aligned broadcast support
 - **Supported Broadcasting Rules:**
   1. Equal shapes: `A[B, ...] * B[B, ...] -> C[B, ...]`
   2. Rank-1 vector over rank-2 last dimension: `A[B, N] * B[N] -> C[B, N]`
   3. Rank-2 broadcast row: `A[B, N] * B[1, N] -> C[B, N]`
-  4. Rank-4 channel broadcast: `A[B, C, H, W] * B[C]`, `B[C, 1, 1]`, or `B[1, C, 1, 1]` -> `C[B, C, H, W]`
+  4. Rank-4 width broadcast: `A[B, C, H, W] * B[W]` or `B[1, 1, 1, W] -> C[B, C, H, W]`
+  5. Rank-4 channel broadcast: `A[B, C, H, W] * B[C, 1, 1]` or `B[1, C, 1, 1] -> C[B, C, H, W]`
 
 ### 2.6 RELU
 - **Arity:** 1 input: `A`

@@ -3843,6 +3843,548 @@ def test_manifest_atomic_cleanup_and_non_dict_rejection(tmp_path):
         read_manifest(str(list_manifest))
 
 
+def test_rank4_pytorch_right_aligned_broadcast_differential(tmp_path):
+    """
+    Differential Regression: Verify PyTorch right-aligned rank-4 broadcasting across
+    PyTorch eager, Python Graph.evaluate(), C++ verify_graph, C++ Interpreter, and
+    compiled static/dynamic shared libraries for ADD and MUL in both operand orders.
+    """
+    from forgetune import _forgetune_cpp as cpp
+    from forgetune.graph_adapter import Graph, Node
+
+    cases = [
+        # (name, op, in_shape, b_shape, reverse_order, x_vals)
+        ("add_width_c_eq_w", "ADD", (1, 2, 2, 2), (2,), False,
+         [[[[1.0, 2.0], [3.0, 4.0]], [[5.0, 6.0], [7.0, 8.0]]]]),
+        ("mul_width_c_eq_w_rev", "MUL", (1, 2, 2, 2), (2,), True,
+         [[[[1.0, 2.0], [3.0, 4.0]], [[5.0, 6.0], [7.0, 8.0]]]]),
+        ("add_width_1d_c_ne_w", "ADD", (1, 2, 3, 4), (4,), False, None),
+        ("mul_width_4d_111w_rev", "MUL", (1, 2, 3, 4), (1, 1, 1, 4), True, None),
+        ("add_channel_3d_c11", "ADD", (1, 2, 3, 4), (2, 1, 1), False, None),
+        ("mul_channel_4d_1c11_rev", "MUL", (1, 2, 3, 4), (1, 2, 1, 1), True, None),
+    ]
+
+    class BinaryBroadcastModule(nn.Module):
+        def __init__(self, op_name: str, b_tensor: torch.Tensor, reverse: bool):
+            super().__init__()
+            self.op_name = op_name
+            self.reverse = reverse
+            self.register_buffer("bias", b_tensor.clone())
+
+        def forward(self, x):
+            if self.op_name == "ADD":
+                return (self.bias + x) if self.reverse else (x + self.bias)
+            return (self.bias * x) if self.reverse else (x * self.bias)
+
+    torch.manual_seed(17)
+    for cname, op_name, in_shape, b_shape, reverse, explicit_x in cases:
+        x_ex = (
+            torch.tensor(explicit_x, dtype=torch.float32)
+            if explicit_x is not None
+            else torch.randn(*in_shape, dtype=torch.float32)
+        )
+        b_t = torch.tensor([10.0, 20.0][:b_shape[-1]] if b_shape == (2,) else
+                           torch.arange(1.0, float(np.prod(b_shape)) + 1.0).tolist(),
+                           dtype=torch.float32).reshape(b_shape)
+        if explicit_x is None:
+            b_t = torch.arange(1.0, float(np.prod(b_shape)) + 1.0, dtype=torch.float32).reshape(b_shape) * 0.5
+
+        mod = BinaryBroadcastModule(op_name, b_t, reverse).eval()
+
+        for dyn in (False, True):
+            ex_for_export = torch.cat([x_ex, x_ex + 1.0], dim=0) if dyn else x_ex
+            ir_g = export_to_forgetune_ir(mod, (ex_for_export,), dynamic_batch=dyn, max_batch_size=8)
+            cpp_g = cpp.json_to_graph(ir_g.to_json())
+            vres = cpp.verify_graph(cpp_g, check_throw=False)
+            assert vres.passed, f"{cname} (dyn={dyn}) failed C++ verification: {vres.to_string()}"
+
+            with compile_model(
+                mod,
+                (ex_for_export,),
+                output_dir=str(tmp_path / f"{cname}_dyn_{dyn}"),
+                autotune=False,
+                dynamic_batch=dyn,
+                max_batch_size=8,
+            ) as comp:
+                batches = (1, 3) if dyn else (1,)
+                for b_sz in batches:
+                    if explicit_x is not None and b_sz == 1:
+                        x_run = x_ex
+                    else:
+                        x_run = torch.randn(b_sz, *in_shape[1:], dtype=torch.float32)
+                    with torch.no_grad():
+                        pt_out = mod(x_run).numpy()
+
+                    in_id = ir_g.inputs[0]
+                    out_id = ir_g.outputs[0]
+                    py_out = ir_g.evaluate({in_id: x_run.numpy()})[out_id]
+                    cpp_out = cpp.Interpreter().evaluate(cpp_g, {in_id: x_run.numpy()})[out_id]
+                    nat_out = comp.run(x_run.numpy())
+
+                    np.testing.assert_allclose(py_out, pt_out, atol=1e-5, rtol=1e-5)
+                    np.testing.assert_allclose(cpp_out, pt_out, atol=1e-5, rtol=1e-5)
+                    np.testing.assert_allclose(nat_out, pt_out, atol=1e-5, rtol=1e-5)
+
+                    if cname == "add_width_c_eq_w" and b_sz == 1:
+                        expected_exact = np.array(
+                            [[[[11.0, 22.0], [13.0, 24.0]], [[15.0, 26.0], [17.0, 28.0]]]],
+                            dtype=np.float32,
+                        )
+                        np.testing.assert_allclose(nat_out, expected_exact, atol=1e-6, rtol=1e-6)
+
+    # Verify non-broadcast [C] (where C != W) is rejected across export_frontend, Python evaluate, and C++ verify_graph
+    bad_g = Graph()
+    bad_g.add_node(Node(0, "INPUT", "x", [], [1, 2, 3, 4]))
+    bad_g.add_node(Node(1, "CONST", "b", [], [2], const_data=[1.0, 2.0]))
+    bad_g.add_node(Node(2, "ADD", "y", [0, 1], [1, 2, 3, 4]))
+    bad_g.set_inputs([0])
+    bad_g.set_outputs([2])
+    bad_g.validate()
+    with pytest.raises((InvalidShapeError, RuntimeError, ValueError)):
+        bad_g.evaluate({0: np.zeros((1, 2, 3, 4), dtype=np.float32)})
+    bad_cpp = cpp.json_to_graph(bad_g.to_json())
+    bad_vres = cpp.verify_graph(bad_cpp, check_throw=False)
+    assert not bad_vres.passed
+
+    class UnsupportedRank2OnRank4Module(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.register_buffer("bias", torch.ones(3, 1, dtype=torch.float32))
+
+        def forward(self, x):
+            return x + self.bias
+
+    with pytest.raises(InvalidShapeError):
+        export_to_forgetune_ir(UnsupportedRank2OnRank4Module().eval(), (torch.randn(1, 2, 3, 4),), dynamic_batch=False)
+
+
+def test_autotuner_fusion_mode_metadata_and_force_fusion_report(tmp_path):
+    """
+    Regression: Verify honest fusion_mode/fusion_candidates_enabled/evaluated_candidates
+    metadata, per_batch_e2e_latencies_us + per_batch_e2e_iqr_us across tuning_batch_sizes,
+    and force_fusion reporting without fabricated 1.0x baseline speedup.
+    """
+    from forgetune.autotuner import Autotuner
+
+    model = nn.Sequential(nn.Linear(8, 8), nn.ReLU()).eval()
+    x = torch.randn(2, 8, dtype=torch.float32)
+    ir_graph = export_to_forgetune_ir(model, (x,), dynamic_batch=True, max_batch_size=32)
+    ex_np = x.numpy()
+    with torch.no_grad():
+        ref_np = model(x).numpy()
+
+    tuner = Autotuner(cache_dir=str(tmp_path / "cache"))
+
+    # 1. Default enable_fusion=None -> "auto" mode evaluating fused & unfused candidates
+    _, auto_rep = tuner.tune(
+        graph=ir_graph,
+        example_input=ex_np,
+        reference_output=ref_np,
+        artifacts_dir=str(tmp_path / "auto_art"),
+        max_budget=4,
+        enable_fusion=None,
+        tuning_batch_sizes=[2, 6],
+        use_cache=False,
+    )
+    assert auto_rep["fusion_mode"] == "auto"
+    assert auto_rep["fusion_candidates_enabled"] is True
+    assert auto_rep["evaluated_candidates"] == [e["candidate"] for e in auto_rep["candidate_evaluations"]]
+    assert auto_rep["e2e_aggregation_policy"] == "mean_of_per_batch_medians"
+    passed_auto = [e for e in auto_rep["candidate_evaluations"] if e["status"] == "passed"]
+    assert passed_auto
+    for entry in passed_auto:
+        assert set(entry["per_batch_kernel_latencies_us"].keys()) == {"2", "6"}
+        assert set(entry["benchmark"]["per_batch_e2e_latencies_us"].keys()) == {"2", "6"}
+        assert set(entry["benchmark"]["per_batch_e2e_iqr_us"].keys()) == {"2", "6"}
+
+    # 2. Explicit enable_fusion=False -> "disabled" mode
+    _, dis_rep = tuner.tune(
+        graph=ir_graph,
+        example_input=ex_np,
+        reference_output=ref_np,
+        artifacts_dir=str(tmp_path / "dis_art"),
+        max_budget=2,
+        enable_fusion=False,
+        tuning_batch_sizes=[2],
+        use_cache=False,
+    )
+    assert dis_rep["fusion_mode"] == "disabled"
+    assert dis_rep["fusion_candidates_enabled"] is False
+
+    # 3. Forced fusion -> absent baseline_naive must report None speedup + explicit reference fields
+    _, forced_rep = tuner.tune(
+        graph=ir_graph,
+        example_input=ex_np,
+        reference_output=ref_np,
+        artifacts_dir=str(tmp_path / "forced_art"),
+        max_budget=2,
+        force_fusion=True,
+        tuning_batch_sizes=[2, 6],
+        use_cache=False,
+    )
+    assert forced_rep["fusion_mode"] == "forced"
+    assert forced_rep["fusion_candidates_enabled"] is True
+    assert forced_rep["baseline_candidate_id"] is None
+    assert forced_rep["baseline_median_latency_us"] is None
+    assert forced_rep["measured_speedup"] is None
+    assert forced_rep["reference_candidate_id"] == forced_rep["candidate_evaluations"][0]["candidate"]["candidate_id"]
+    assert forced_rep["reference_median_latency_us"] > 0.0
+    assert forced_rep["relative_speedup_vs_reference"] is not None
+    assert forced_rep["selected_candidate"]["enable_fusion"] is True
+
+
+def test_autotuner_per_batch_e2e_degradation_safeguard():
+    """
+    Regression: Autotuner must reject a candidate whose per-batch E2E latency regresses
+    exceeding max(2.0 us, b_iqr) on an individual tuning batch even when aggregate mean improves.
+    """
+    from forgetune.autotuner import Autotuner, KernelCandidate
+
+    tuner = Autotuner()
+    c_base = KernelCandidate("baseline_naive", "naive_ijk", enable_fusion=False, opt_level="-O2")
+    c_cand = KernelCandidate("loop_ikj", "loop_ikj", enable_fusion=False, opt_level="-O2")
+
+    mock_results = [
+        (c_base, None, {
+            "candidate": c_base.to_dict(),
+            "status": "passed",
+            "in_kernel_latency_us": 50.0,
+            "benchmark": {
+                "median_latency_us": 100.0,
+                "iqr_us": 2.0,
+                "per_batch_e2e_latencies_us": {1: 10.0, 64: 190.0},
+                "per_batch_e2e_iqr_us": {1: 0.4, 64: 3.0},
+            },
+        }),
+        (c_cand, None, {
+            "candidate": c_cand.to_dict(),
+            "status": "passed",
+            "in_kernel_latency_us": 20.0,  # >5% kernel gain
+            "benchmark": {
+                "median_latency_us": 92.0,  # aggregate mean improved!
+                "iqr_us": 2.0,
+                "per_batch_e2e_latencies_us": {1: 14.5, 64: 169.5},  # B=1 degraded +4.5 us > max(2.0, 0.4)
+                "per_batch_e2e_iqr_us": {1: 0.4, 64: 3.0},
+            },
+        }),
+    ]
+
+    selected, _, _ = tuner.select_best_candidate(mock_results)
+    assert selected.candidate_id == "baseline_naive"
+
+
+def test_tuning_batch_sizes_guards_and_memory_cap(tmp_path):
+    """
+    Regression: tuning_batch_sizes must be rejected when autotune=False or dynamic_batch=False,
+    and oversized batch requests must be blocked by max_tuning_batch_bytes.
+    """
+    from forgetune.autotuner import Autotuner
+
+    m_small = nn.Linear(16, 4).eval()
+    x_small = torch.randn(2, 16, dtype=torch.float32)
+
+    with pytest.raises(ValueError, match="autotune=False"):
+        compile_model(
+            m_small,
+            (x_small,),
+            output_dir=str(tmp_path / "no_autotune"),
+            autotune=False,
+            dynamic_batch=True,
+            tuning_batch_sizes=[2, 4],
+        )
+
+    with pytest.raises(ValueError, match="dynamic_batch=False"):
+        compile_model(
+            m_small,
+            (x_small,),
+            output_dir=str(tmp_path / "static_batch"),
+            autotune=True,
+            dynamic_batch=False,
+            tuning_batch_sizes=[2],
+        )
+
+    static_ir = export_to_forgetune_ir(m_small, (x_small,), dynamic_batch=False)
+    tuner = Autotuner(cache_dir=str(tmp_path / "cap_cache"))
+    with pytest.raises(ValueError, match="dynamic_batch=True"):
+        tuner.tune(
+            graph=static_ir,
+            example_input=x_small.numpy(),
+            reference_output=m_small(x_small).detach().numpy(),
+            artifacts_dir=str(tmp_path / "static_tune"),
+            tuning_batch_sizes=[2],
+            use_cache=False,
+        )
+
+    # Custom max_tuning_batch_bytes cap (16 * 16 * 4 = 1024 bytes > 128 byte cap)
+    with pytest.raises(InvalidShapeError, match="max_tuning_batch_bytes"):
+        compile_model(
+            m_small,
+            (x_small,),
+            output_dir=str(tmp_path / "cap_small"),
+            autotune=True,
+            dynamic_batch=True,
+            max_batch_size=32,
+            tuning_batch_sizes=[16],
+            max_tuning_batch_bytes=128,
+        )
+
+    # Default 32 MiB cap blocks huge custom batch upfront without allocating 32 MiB+
+    m_wide = nn.Linear(1024, 4).eval()
+    x_wide = torch.randn(2, 1024, dtype=torch.float32)
+    with pytest.raises(InvalidShapeError, match="max_tuning_batch_bytes"):
+        compile_model(
+            m_wide,
+            (x_wide,),
+            output_dir=str(tmp_path / "cap_32m"),
+            autotune=True,
+            dynamic_batch=True,
+            max_batch_size=10000,
+            tuning_batch_sizes=[10000],  # 10000 * 1024 * 4 = 40.96 MB > 32 MiB
+        )
+
+
+def test_ir_operator_alias_canonicalization():
+    """
+    Regression: CONSTANT and FUSED_MATMUL_BIAS_RELU aliases must canonicalize on
+    Node construction, validation, JSON serialization, and evaluation.
+    """
+    from forgetune.graph_adapter import Graph, Node
+
+    n_const = Node(1, "CONSTANT", "w", [], [2, 2], const_data=[1.0, 0.0, 0.0, 1.0])
+    n_bias = Node(2, "CONSTANT", "b", [], [2], const_data=[-0.5, 2.0])
+    n_fused = Node(3, "FUSED_MATMUL_BIAS_RELU", "y", [0, 1, 2], [2, 2])
+    assert n_const.op == "CONST"
+    assert n_bias.op == "CONST"
+    assert n_fused.op == "FUSED_MATMUL_ADD_RELU"
+
+    g = Graph()
+    g.add_node(Node(0, "INPUT", "x", [], [2, 2]))
+    g.add_node(n_const)
+    g.add_node(n_bias)
+    g.add_node(n_fused)
+    g.set_inputs([0])
+    g.set_outputs([3])
+    g.validate()
+    serialized = json.loads(g.to_json())
+    assert [n["op"] for n in serialized["nodes"]] == ["INPUT", "CONST", "CONST", "FUSED_MATMUL_ADD_RELU"]
+
+    x_np = np.array([[-1.0, 3.0], [2.0, -5.0]], dtype=np.float32)
+    out = g.evaluate({0: x_np})[3]
+    expected = np.maximum(0.0, x_np + np.array([-0.5, 2.0], dtype=np.float32))
+    np.testing.assert_allclose(out, expected, atol=1e-6)
+
+
+def test_paired_benchmark_zero_variance_and_conditional_narrative():
+    """
+    Regression: Paired benchmark analysis must remain finite, RFC 8259 JSON compliant,
+    and render strictly conditional conclusions across zero- and low-variance regimes.
+    """
+    from scripts.run_v2_paired_benchmark import analyze_blocks, render_paired_markdown_section
+
+    def _make_blocks(diff_vals, pt_val=100.0):
+        return [
+            {
+                "block_index": i,
+                "execution_order": "PT_FIRST" if i % 2 == 0 else "FT_FIRST",
+                "pytorch_1thread_us": float(pt_val),
+                "forgetune_e2e_us": float(pt_val - d),
+                "paired_difference_us": float(d),
+            }
+            for i, d in enumerate(diff_vals)
+        ]
+
+    def _build_res_data(st, meta_override=None):
+        meta = {
+            "run_id": "test-run",
+            "date_utc": "2026-12-01T00:00:00Z",
+            "benchmark_script_sha256": "deadbeef",
+            "working_tree_clean": True,
+            "source_files_clean": True,
+            "candidate_id": "fused_ikj",
+            "opt_level": "-O2",
+            "paired_blocks_count": st["n"],
+            "bootstrap_replicates": 200,
+            "equivalence_margin_raw_us": st["equiv_margin_raw"],
+        }
+        if meta_override:
+            meta.update(meta_override)
+        return {
+            "metadata": meta,
+            "summary_statistics": {
+                "pytorch_1thread_median_us": st["pt_median"],
+                "forgetune_e2e_median_us": st["ft_median"],
+                "mean_difference_us": st["mean_diff"],
+                "median_difference_us": st["median_diff"],
+                "std_dev_us": st["std_diff"],
+                "standard_error_us": round(st["se_diff"], 2),
+                "degrees_of_freedom": st["df"],
+                "autocorrelation_lag1": round(st["autocorr_lag1"], 4),
+                "difference_iqr_us": round(st["diff_iqr"], 2),
+                "t_stat_zero": None if st["t_stat_zero"] is None else round(st["t_stat_zero"], 2),
+                "t_stat_zero_limit": st["t_stat_zero_limit"],
+                "p_val_zero": st["p_val_zero"],
+                "t_stat_non_inferiority": st["t_stat_ni"],
+                "t_stat_non_inferiority_limit": st["t_stat_ni_limit"],
+                "p_val_non_inferiority": st["p_val_ni"],
+                "ci_90_percent": st["ci_90"],
+                "ci_90_percent_raw": st["ci_90_raw"],
+                "ci_95_percent": st["ci_95"],
+                "newey_west_hac": {
+                    "standard_error_hac_us": st["se_hac_us"],
+                    "t_stat_zero_hac": st["t_stat_zero_hac"],
+                    "t_stat_zero_hac_limit": st["t_stat_zero_hac_limit"],
+                    "p_val_zero_hac": st["p_val_zero_hac"],
+                    "t_stat_non_inferiority_hac": st["t_stat_non_inferiority_hac"],
+                    "t_stat_non_inferiority_hac_limit": st["t_stat_non_inferiority_hac_limit"],
+                    "p_val_non_inferiority_hac": st["p_val_non_inferiority_hac"],
+                    "ci_90_percent_hac": st["ci_90_hac"],
+                    "ci_90_percent_hac_raw": st["ci_90_hac_raw"],
+                    "ci_95_percent_hac": st["ci_95_hac"],
+                    "non_inferiority_pass_hac": st["non_inferior_hac"],
+                    "sensitivity_by_lag": st["hac_sensitivity_by_lag"],
+                },
+                "moving_block_bootstrap": st["moving_block_bootstrap"],
+                "non_inferiority_pass": st["non_inferior"],
+                "non_inferiority_pass_hac": st["non_inferior_hac"],
+                "tost_equivalence_pass_iid": st["tost_equivalent_iid"],
+                "tost_equivalence_pass_hac": st["tost_equivalent_hac"],
+            },
+        }
+
+    # Case 1: Identical zero differences (0/0 zero-diff test, +inf NI test)
+    st_zero = analyze_blocks(_make_blocks([0.0] * 12), bootstrap_replicates=200)
+    assert st_zero["t_stat_zero"] is None
+    assert st_zero["t_stat_zero_limit"] == "undefined_0_over_0"
+    assert st_zero["p_val_zero"] == 1.0
+    assert st_zero["t_stat_ni"] is None
+    assert st_zero["t_stat_ni_limit"] == "+inf"
+    assert st_zero["p_val_ni"] == 0.0
+    assert st_zero["non_inferior"] is True
+    assert st_zero["tost_equivalent_iid"] is True
+    res_zero = _build_res_data(st_zero)
+    json.dumps(res_zero, allow_nan=False)
+    md_zero = render_paired_markdown_section(res_zero)
+    assert "**DEMONSTRATED (PASS).**" in md_zero
+    assert "**EQUIVALENT (PASS).**" in md_zero
+    assert "Observed lag-1 autocorrelation is minimal" in md_zero
+
+    # Case 2: Constant +50 us superiority
+    st_pos = analyze_blocks(_make_blocks([50.0] * 12), bootstrap_replicates=200)
+    assert st_pos["t_stat_zero_limit"] == "+inf"
+    assert st_pos["p_val_zero"] == 0.0
+    assert st_pos["p_val_ni"] == 0.0
+    assert st_pos["p_val_non_inferiority_hac"] == 0.0
+    res_pos = _build_res_data(st_pos)
+    json.dumps(res_pos, allow_nan=False)
+    md_pos = render_paired_markdown_section(res_pos)
+    assert "**NOT EQUIVALENT (ForgeTune faster beyond margin).**" in md_pos
+
+    # Case 3: Constant -50 us inferiority (must NOT claim p=0.0 non-inferiority!)
+    st_neg = analyze_blocks(_make_blocks([-50.0] * 12), bootstrap_replicates=200)
+    assert st_neg["t_stat_zero_limit"] == "-inf"
+    assert st_neg["p_val_zero"] == 0.0
+    assert st_neg["t_stat_ni_limit"] == "-inf"
+    assert st_neg["p_val_ni"] == 1.0
+    assert st_neg["p_val_non_inferiority_hac"] == 1.0
+    assert st_neg["non_inferior"] is False
+    assert st_neg["non_inferior_hac"] is False
+    res_neg = _build_res_data(st_neg)
+    json.dumps(res_neg, allow_nan=False)
+    md_neg = render_paired_markdown_section(res_neg)
+    assert "**NOT DEMONSTRATED (FAIL).**" in md_neg
+    assert "**NOT EQUIVALENT (ForgeTune slower beyond margin).**" in md_neg
+
+    # Case 4: 1e-12 variance (alternating +/-1e-6 around +10.0) -> finite t, negative autocorr
+    diffs_tiny = [10.0 + (1e-6 if i % 2 == 0 else -1e-6) for i in range(12)]
+    st_tiny = analyze_blocks(_make_blocks(diffs_tiny), bootstrap_replicates=200)
+    assert st_tiny["t_stat_zero"] is not None and np.isfinite(st_tiny["t_stat_zero"])
+    assert st_tiny["autocorr_lag1"] < -0.5
+    res_tiny = _build_res_data(st_tiny)
+    json.dumps(res_tiny, allow_nan=False)
+
+
+def test_manifest_reconciliation_clean_build_and_bench_helpers(tmp_path, monkeypatch):
+    """
+    Regression: Verify reconcile_collector failure/collection-error paths, real subprocess
+    generate_test_manifest.py failure exit on broken collection, clean_build failure abort,
+    and bench_codegen_latency compute_stats + _unload_cdll handle release.
+    """
+    import importlib
+    import shutil
+    import subprocess
+    from scripts.generate_test_manifest import TestResultCollector, reconcile_collector
+    from scripts.bench_codegen_latency import compute_stats, _unload_cdll
+
+    # 1. reconcile_collector catches pytest failure, collection error, and unapproved skip
+    coll = TestResultCollector()
+    coll.total_collected = 2
+    coll.results = {
+        "tests/a.py::t1": {"outcome": "passed"},
+        "tests/a.py::t2": {"outcome": "skipped", "details": "unapproved"},
+    }
+    coll.collection_errors = {"tests/broken.py": {"outcome": "collection_error"}}
+    rec = reconcile_collector(coll, [("cpp_1", True)], pytest_rc=2, platform_str="win32")
+    assert rec["all_ok"] is False
+    assert rec["python_collection_error"] == 1
+    assert rec["unapproved_skips"] == ["tests/a.py::t2"]
+
+    # 2. Subprocess generate_test_manifest.py exits non-zero and still emits atomic JSON
+    bad_test_dir = tmp_path / "bad_tests"
+    bad_test_dir.mkdir()
+    (bad_test_dir / "test_broken_syntax.py").write_text("def test_bad(:\n    pass\n", encoding="utf-8")
+    out_manifest = tmp_path / "sub_manifest.json"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            os.path.join(repo_root, "scripts", "generate_test_manifest.py"),
+            "--tests-dir",
+            str(bad_test_dir),
+            "--output",
+            str(out_manifest),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode != 0
+    assert out_manifest.is_file()
+    manifest_data = json.loads(out_manifest.read_text(encoding="utf-8"))
+    assert manifest_data["summary"]["python_collection_error"] == 1
+
+    # 3. clean_build aborts with SystemExit(1) when build removal fails
+    clean_build_mod = importlib.import_module("scripts.clean_build")
+    fake_root = tmp_path / "fake_repo"
+    (fake_root / "scripts").mkdir(parents=True)
+    (fake_root / "build").mkdir()
+    monkeypatch.setattr(clean_build_mod, "__file__", str(fake_root / "scripts" / "clean_build.py"))
+    orig_rmtree = shutil.rmtree
+    monkeypatch.setattr(shutil, "rmtree", lambda p, *a, **kw: (_ for _ in ()).throw(PermissionError("locked")))
+    try:
+        with pytest.raises(SystemExit) as exc_info:
+            clean_build_mod.clean_build()
+        assert exc_info.value.code == 1
+    finally:
+        monkeypatch.setattr(shutil, "rmtree", orig_rmtree)
+        monkeypatch.chdir(repo_root)
+
+    # 4. compute_stats uses sample std (ddof=1) and exact percentiles; _unload_cdll releases handle
+    stats = compute_stats([1.0, 2.0, 3.0, 4.0, 5.0])
+    assert stats["std_ddof"] == 1
+    assert abs(stats["std"] - float(np.std([1.0, 2.0, 3.0, 4.0, 5.0], ddof=1))) < 1e-12
+    assert stats["median"] == 3.0
+    assert abs(stats["p5"] - float(np.percentile([1.0, 2.0, 3.0, 4.0, 5.0], 5))) < 1e-12
+
+    m_id = nn.Linear(4, 4).eval()
+    x_id = torch.randn(1, 4, dtype=torch.float32)
+    dll_art_dir = tmp_path / "unload_art"
+    with compile_model(m_id, (x_id,), output_dir=str(dll_art_dir), autotune=False, dynamic_batch=False) as comp:
+        dll_path = comp.manifest()["artifacts"]["shared_library"]
+    lib = ctypes.CDLL(dll_path)
+    _unload_cdll(lib)
+    os.remove(dll_path)
+    assert not os.path.exists(dll_path)
+
+
+
 
 
 

@@ -18,7 +18,7 @@ from .native_compiler import NativeCompiler
 from .runtime import NativeRuntime
 from .benchmark import benchmark_function, get_machine_metadata
 from .manifest import write_atomic_json
-from .errors import CorrectnessError, AutotuningError
+from .errors import CorrectnessError, AutotuningError, InvalidShapeError
 
 class KernelCandidate:
     def __init__(
@@ -104,9 +104,10 @@ class Autotuner:
         """
         Defines a bounded, deterministic search space of kernel configurations.
         Contract:
-          - enable_fusion=False: strictly excludes all fused candidates.
-          - force_fusion=True: strictly requires fused candidates.
-          - enable_fusion=True (default): allows both unfused and fused candidates.
+          - enable_fusion=None (default): permits both unfused and fused candidates ("auto" mode).
+          - enable_fusion=True: permits fused candidates ("enabled" mode).
+          - enable_fusion=False: strictly excludes all fused candidates ("disabled" mode).
+          - force_fusion=True: strictly requires fused candidates ("forced" mode).
         """
         if type(max_budget) is not int or isinstance(max_budget, bool) or not (1 <= max_budget <= 8):
             raise ValueError(f"max_budget must be an integer between 1 and 8, got {max_budget} ({type(max_budget).__name__})")
@@ -151,7 +152,7 @@ class Autotuner:
         tuning_batch_sizes: Optional[List[int]] = None
     ) -> str:
         h = hashlib.sha256()
-        h.update(b"forgetune_v7_complete_provenance_2.0_")
+        h.update(b"forgetune_v8_complete_provenance_2.0_")
         h.update(graph_json.encode("utf-8"))
         h.update(str(input_shape).encode("utf-8"))
         h.update(str(max_budget).encode("utf-8"))
@@ -216,18 +217,40 @@ class Autotuner:
             ]
 
             # Degradation safeguard: reject candidates whose end-to-end latency regresses significantly
+            # across either the workload aggregate or any individual batch size in the tuning profile.
             non_degraded = []
+            base_per_batch_e2e = base_bench.get("per_batch_e2e_latencies_us") or {}
+            base_per_batch_iqr = base_bench.get("per_batch_e2e_iqr_us") or {}
             for c in improving:
-                cand_e2e = c[2].get("benchmark", {}).get("median_latency_us")
+                cand_bench = c[2].get("benchmark") or {}
+                cand_e2e = cand_bench.get("median_latency_us")
+                degraded_reason = None
                 if cand_e2e is not None and base_median > 0:
                     e2e_ratio = cand_e2e / base_median
                     e2e_delta = cand_e2e - base_median
                     if e2e_ratio > 1.15 and e2e_delta > max(2.0, base_iqr):
-                        c[2]["degradation_warning"] = (
-                            f"Disqualified from winning: in-kernel speedup was accompanied by significant "
-                            f"end-to-end degradation (+{e2e_delta:.2f} us / {e2e_ratio:.2f}x baseline)"
+                        degraded_reason = (
+                            f"aggregate E2E degraded (+{e2e_delta:.2f} us / {e2e_ratio:.2f}x reference)"
                         )
-                        continue
+                if degraded_reason is None and base_per_batch_e2e:
+                    cand_per_batch_e2e = cand_bench.get("per_batch_e2e_latencies_us") or {}
+                    for b_key, cand_b_lat in cand_per_batch_e2e.items():
+                        base_b_lat = base_per_batch_e2e.get(b_key)
+                        b_iqr = base_per_batch_iqr.get(b_key, base_iqr)
+                        if base_b_lat is not None and base_b_lat > 0:
+                            b_ratio = cand_b_lat / base_b_lat
+                            b_delta = cand_b_lat - base_b_lat
+                            if b_ratio > 1.15 and b_delta > max(2.0, b_iqr):
+                                degraded_reason = (
+                                    f"batch B={b_key} E2E degraded (+{b_delta:.2f} us / {b_ratio:.2f}x reference)"
+                                )
+                                break
+                if degraded_reason is not None:
+                    c[2]["degradation_warning"] = (
+                        f"Disqualified from winning: in-kernel speedup was accompanied by significant "
+                        f"end-to-end degradation ({degraded_reason})"
+                    )
+                    continue
                 non_degraded.append(c)
 
             if non_degraded:
@@ -307,7 +330,8 @@ class Autotuner:
         force_fusion: bool = False,
         enable_fusion: Optional[bool] = None,
         max_workspace_bytes: Optional[int] = None,
-        tuning_batch_sizes: Optional[List[int]] = None
+        tuning_batch_sizes: Optional[List[int]] = None,
+        max_tuning_batch_bytes: int = 32 * 1024 * 1024
     ) -> Tuple[KernelCandidate, Dict[str, Any]]:
         """
         Runs correctness-gated autotuning across candidate configurations.
@@ -329,13 +353,25 @@ class Autotuner:
             if type(max_workspace_bytes) is not int or isinstance(max_workspace_bytes, bool) or max_workspace_bytes <= 0:
                 raise TypeError(f"max_workspace_bytes must be a strictly positive non-boolean integer, got {max_workspace_bytes} ({type(max_workspace_bytes).__name__})")
 
+        if type(max_tuning_batch_bytes) is not int or isinstance(max_tuning_batch_bytes, bool) or max_tuning_batch_bytes <= 0:
+            raise ValueError(f"max_tuning_batch_bytes must be a strictly positive integer, got {max_tuning_batch_bytes} ({type(max_tuning_batch_bytes).__name__})")
+
         is_dyn = graph.has_dynamic_batch()
         max_b = getattr(graph, "max_batch_size", 128)
         if max_b <= 0:
             max_b = 128
 
+        input_shape = tuple(example_input.shape)
+        elem_per_sample = int(np.prod(input_shape[1:])) if len(input_shape) > 1 else 1
+        bytes_per_sample = max(1, elem_per_sample * 4)
+
         validated_tuning_batches = None
         if tuning_batch_sizes is not None:
+            if not is_dyn:
+                raise ValueError(
+                    "Cannot specify 'tuning_batch_sizes' on a static-batch graph. "
+                    "Custom tuning batch profiles require dynamic_batch=True."
+                )
             if not isinstance(tuning_batch_sizes, (list, tuple)) or not tuning_batch_sizes:
                 raise ValueError("tuning_batch_sizes must be a non-empty list of positive integers")
             validated_batches = []
@@ -344,12 +380,18 @@ class Autotuner:
                     raise ValueError(f"Invalid tuning batch size: {b}")
                 if b > max_b:
                     raise ValueError(f"tuning batch size {b} exceeds max_batch_size {max_b}")
+                req_bytes = b * bytes_per_sample
+                if req_bytes > max_tuning_batch_bytes:
+                    raise InvalidShapeError(
+                        f"Custom tuning batch size {b} ({req_bytes / (1024*1024):.2f} MB input buffer) exceeds "
+                        f"max_tuning_batch_bytes ({max_tuning_batch_bytes / (1024*1024):.1f} MB). "
+                        f"Pass an explicit max_tuning_batch_bytes limit to override."
+                    )
                 validated_batches.append(b)
             validated_tuning_batches = sorted(set(validated_batches))
 
         os.makedirs(artifacts_dir, exist_ok=True)
         graph_json = graph.to_json()
-        input_shape = tuple(example_input.shape)
         output_shape = tuple(reference_output.shape)
 
         cache_key = self._compute_cache_key(
@@ -611,15 +653,27 @@ class Autotuner:
         if not verified_candidates:
             raise AutotuningError("Autotuner failed: no candidate passed compilation and correctness gate.")
 
+        eval_inputs_by_b = {}
         try:
             # Phase 2: Interleaved Multi-Round Benchmarking Across All Verified Candidates
-            # 1. Warm-up all passing candidates equally to eliminate initial-candidate bias
+            # Pre-stage contiguous inputs per profile batch size so benchmarking reflects inference latency cleanly
+            eval_batches = test_batches
+            for b in eval_batches:
+                if b == example_input.shape[0]:
+                    eval_inputs_by_b[b] = np.ascontiguousarray(example_input)
+                else:
+                    eval_inputs_by_b[b] = np.ascontiguousarray(
+                        np.tile(example_input[:1], (b, *([1] * (example_input.ndim - 1))))
+                    )
+
+            # 1. Warm-up all passing candidates equally across profile batch sizes
             for _, rt, _ in verified_candidates:
-                for _ in range(25):
-                    rt.run(example_input)
+                for b in eval_batches:
+                    inp_b = eval_inputs_by_b[b]
+                    for _ in range(10):
+                        rt.run(inp_b)
 
             # 2. Pure in-kernel isolated execution timing (3 interleaved rounds inside C++ via steady_clock)
-            eval_batches = test_batches
             k_iters = 2000 if is_dyn else 10000
 
             k_samples = {cand.candidate_id: [] for cand, _, _ in verified_candidates}
@@ -638,9 +692,7 @@ class Autotuner:
                         total_k_lat = 0.0
                         valid_round = True
                         for b in eval_batches:
-                            eval_inp = np.ascontiguousarray(np.tile(example_input[:1], (b, *([1] * (example_input.ndim - 1)))))
-                            lat = rt.benchmark_kernel(eval_inp, iters=k_iters)
-                            del eval_inp
+                            lat = rt.benchmark_kernel(eval_inputs_by_b[b], iters=k_iters)
                             if lat <= 0:
                                 valid_round = False
                                 break
@@ -668,58 +720,101 @@ class Autotuner:
                     if not res_entry.get("benchmark_warning"):
                         res_entry["benchmark_warning"] = f"Incomplete benchmark rounds: {len(samples)}/3 succeeded"
 
-            # 3. Interleaved end-to-end Python invocation measurements
+            # 3. Interleaved end-to-end Python invocation measurements across EVERY profile batch size
             NUM_ROUNDS = 5
             ITERS_PER_ROUND = 20
-            e2e_samples = {cand.candidate_id: [] for cand, _, _ in verified_candidates}
+            e2e_samples_by_batch = {
+                cand.candidate_id: {b: [] for b in eval_batches} for cand, _, _ in verified_candidates
+            }
             for round_idx in range(NUM_ROUNDS):
                 round_rng = np.random.default_rng(3000 + round_idx)
                 round_order = list(verified_candidates)
                 round_rng.shuffle(round_order)
                 round_exec_orders.append([c[0].candidate_id for c in round_order])
                 for cand, rt, _ in round_order:
-                    bm = benchmark_function(lambda: rt.run(example_input), warmup_iters=5, measure_iters=ITERS_PER_ROUND)
-                    e2e_samples[cand.candidate_id].extend(bm["raw_samples_us"])
+                    for b in eval_batches:
+                        inp_b = eval_inputs_by_b[b]
+                        bm = benchmark_function(lambda x=inp_b: rt.run(x), warmup_iters=3, measure_iters=ITERS_PER_ROUND)
+                        e2e_samples_by_batch[cand.candidate_id][b].extend(bm["raw_samples_us"])
 
-            # Record rigorous summary metrics for each candidate
+            # Record rigorous summary metrics for each candidate using documented aggregation policy
             for cand, rt, res_entry in verified_candidates:
-                arr = np.array(e2e_samples[cand.candidate_id], dtype=np.float64)
-                q25, q75 = float(np.percentile(arr, 25)), float(np.percentile(arr, 75))
+                per_batch_e2e_meds = {}
+                per_batch_e2e_iqrs = {}
+                pooled_samples = []
+                for b in eval_batches:
+                    b_arr = np.array(e2e_samples_by_batch[cand.candidate_id][b], dtype=np.float64)
+                    bq25, bq75 = float(np.percentile(b_arr, 25)), float(np.percentile(b_arr, 75))
+                    per_batch_e2e_meds[str(b)] = float(np.median(b_arr))
+                    per_batch_e2e_iqrs[str(b)] = float(bq75 - bq25)
+                    pooled_samples.extend(e2e_samples_by_batch[cand.candidate_id][b])
+
+                arr = np.array(pooled_samples, dtype=np.float64)
+                agg_e2e_median = float(np.mean(list(per_batch_e2e_meds.values())))
+                agg_e2e_iqr = float(np.mean(list(per_batch_e2e_iqrs.values())))
                 res_entry["benchmark"] = {
-                    "median_latency_us": float(np.median(arr)),
+                    "median_latency_us": agg_e2e_median,
+                    "e2e_aggregation_policy": "mean_of_per_batch_medians",
+                    "per_batch_e2e_latencies_us": per_batch_e2e_meds,
+                    "per_batch_e2e_iqr_us": per_batch_e2e_iqrs,
                     "mean_latency_us": float(np.mean(arr)),
                     "min_latency_us": float(np.min(arr)),
                     "max_latency_us": float(np.max(arr)),
                     "std_dev_us": float(np.std(arr)),
-                    "iqr_us": float(q75 - q25),
+                    "iqr_us": agg_e2e_iqr,
                     "measured_iterations": len(arr),
                     "in_kernel_latency_us": res_entry.get("in_kernel_latency_us")
                 }
 
             # Phase 3: Statistically Defensible Candidate Selection
             best_candidate, best_latency, selection_rationale = self.select_best_candidate(verified_candidates)
-            base_median = best_latency
             baseline_entry = next((cr for cr in verified_candidates if cr[0].candidate_id == "baseline_naive"), None)
-            if baseline_entry and "benchmark" in baseline_entry[2] and baseline_entry[2]["benchmark"]:
-                base_median = baseline_entry[2]["benchmark"]["median_latency_us"]
+            ref_entry = baseline_entry if baseline_entry else verified_candidates[0]
+            ref_cand_id = ref_entry[0].candidate_id
+            ref_median = ref_entry[2]["benchmark"]["median_latency_us"] if ref_entry[2].get("benchmark") else None
 
-            speedup = (base_median / best_latency) if base_median and best_latency else 1.0
+            if baseline_entry is not None:
+                base_median = ref_median
+                speedup = (base_median / best_latency) if (base_median and best_latency and best_latency > 0) else None
+                rel_speedup = speedup
+                baseline_cand_id = "baseline_naive"
+            else:
+                # No independent unfused baseline evaluated (e.g., force_fusion=True): do not fabricate 1.0x baseline speedup
+                base_median = None
+                speedup = None
+                baseline_cand_id = None
+                rel_speedup = (ref_median / best_latency) if (ref_median and best_latency and best_latency > 0) else None
+
+            fusion_mode = (
+                "forced" if force_fusion
+                else ("auto" if enable_fusion is None else ("enabled" if enable_fusion else "disabled"))
+            )
+            has_fused_candidates = any(c.enable_fusion for c in candidates)
 
             tuning_report = {
                 "schema_version": "2.0",
                 "selected_candidate": best_candidate.to_dict(),
                 "best_median_latency_us": best_latency,
+                "baseline_candidate_id": baseline_cand_id,
                 "baseline_median_latency_us": base_median,
                 "measured_speedup": speedup,
+                "reference_candidate_id": ref_cand_id,
+                "reference_median_latency_us": ref_median,
+                "relative_speedup_vs_reference": rel_speedup,
                 "selection_rationale": selection_rationale,
                 "machine_metadata": get_machine_metadata(),
                 "round_execution_orders": round_exec_orders,
-                "fusion_candidates_enabled": bool(enable_fusion),
+                "fusion_mode": fusion_mode,
+                "fusion_candidates_enabled": bool(has_fused_candidates),
+                "evaluated_candidates": [c.to_dict() for c in candidates],
                 "max_workspace_bytes": max_workspace_bytes,
+                "max_tuning_batch_bytes": max_tuning_batch_bytes,
+                "e2e_aggregation_policy": "mean_of_per_batch_medians",
                 "workload_batch_profile": test_batches,
                 "candidate_evaluations": candidate_results
             }
         finally:
+            eval_inputs_by_b.clear()
             for _, rt, _ in verified_candidates:
                 try:
                     rt.close()

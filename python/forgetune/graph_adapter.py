@@ -14,6 +14,15 @@ CANONICAL_OPS = {
     "FUSED_MATMUL_ADD_RELU", "OUTPUT"
 }
 
+OP_ALIASES = {
+    "CONSTANT": "CONST",
+    "FUSED_MATMUL_BIAS_RELU": "FUSED_MATMUL_ADD_RELU",
+}
+
+def canonicalize_op(raw_op: str) -> str:
+    upper = str(raw_op).strip().upper()
+    return OP_ALIASES.get(upper, upper)
+
 EXPECTED_ARITIES = {
     "INPUT": (0, 0),
     "CONST": (0, 0),
@@ -29,6 +38,21 @@ EXPECTED_ARITIES = {
     "FUSED_MATMUL_ADD_RELU": (3, 3),
     "OUTPUT": (1, 1),
 }
+
+def _eval_binary_broadcast(a: np.ndarray, b: np.ndarray, op_name: str, op_fn) -> np.ndarray:
+    """Evaluates ADD/MUL strictly under PyTorch right-aligned broadcast rules."""
+    is_valid = (
+        a.shape == b.shape
+        or (a.ndim == 2 and b.ndim == 1 and a.shape[1] == b.shape[0])
+        or (a.ndim == 2 and b.ndim == 2 and b.shape[0] == 1 and a.shape[1] == b.shape[1])
+        or (a.ndim == 4 and b.ndim == 1 and a.shape[3] == b.shape[0])
+        or (a.ndim == 4 and b.ndim == 4 and b.shape[0] == 1 and b.shape[1] == 1 and b.shape[2] == 1 and a.shape[3] == b.shape[3])
+        or (a.ndim == 4 and b.ndim == 4 and b.shape[0] == 1 and a.shape[1] == b.shape[1] and b.shape[2] == 1 and b.shape[3] == 1)
+        or (a.ndim == 4 and b.ndim == 3 and a.shape[1] == b.shape[0] and b.shape[1] == 1 and b.shape[2] == 1)
+    )
+    if not is_valid:
+        raise InvalidShapeError(f"Unsupported {op_name} broadcast shapes: {a.shape} and {b.shape}")
+    return op_fn(a, b).astype(np.float32)
 
 class Node:
     def __init__(
@@ -70,7 +94,7 @@ class Node:
             raise InvalidGraphError(f"Unsupported node dtype: '{dtype}' (only f32/float32 supported)")
 
         self.id = node_id
-        self.op = op.upper()
+        self.op = canonicalize_op(op)
         self.name = name
         self.inputs = list(inputs) if inputs else []
         self.shape = list(shape) if shape else []
@@ -247,14 +271,11 @@ class Graph:
                 active_nodes[nid] = node
 
         for nid, node in active_nodes.items():
-            op_upper = str(node.op).upper()
-            if op_upper == "CONSTANT":
-                op_upper = "CONST"
-            elif op_upper == "FUSED_MATMUL_BIAS_RELU":
-                op_upper = "FUSED_MATMUL_ADD_RELU"
+            op_upper = canonicalize_op(node.op)
 
             if op_upper not in CANONICAL_OPS:
                 raise UnsupportedOpError(f"Node {nid} has unsupported operator: '{node.op}'")
+            node.op = op_upper
 
             min_a, max_a = EXPECTED_ARITIES[op_upper]
             if not (min_a <= len(node.inputs) <= max_a):
@@ -460,12 +481,8 @@ class Graph:
                     if ck == "groups" and val != 1:
                         raise InvalidGraphError(f"conv_attrs 'groups' must be 1, got {val}")
 
-            raw_op = str(nd.get("op", "")).upper()
-            if raw_op == "CONSTANT":
-                op = "CONST"
-            elif raw_op == "FUSED_MATMUL_BIAS_RELU":
-                op = "FUSED_MATMUL_ADD_RELU"
-            elif raw_op in CANONICAL_OPS:
+            raw_op = canonicalize_op(nd.get("op", ""))
+            if raw_op in CANONICAL_OPS:
                 op = raw_op
             else:
                 raise UnsupportedOpError(f"Unsupported node op: '{raw_op}'")
@@ -608,78 +625,36 @@ class Graph:
             if node.deleted:
                 continue
 
-            if node.op == "INPUT":
+            op = canonicalize_op(node.op)
+            if op == "INPUT":
                 continue
-            elif node.op == "CONST":
+            elif op == "CONST":
                 arr = np.array(node.const_data, dtype=np.float32).reshape(node.shape)
                 env[nid] = arr
-            elif node.op == "MATMUL":
+            elif op == "MATMUL":
                 a = env[node.inputs[0]]
                 b = env[node.inputs[1]]
                 if a.ndim != 2 or b.ndim != 2 or a.shape[1] != b.shape[0]:
                     raise InvalidShapeError(f"Incompatible MATMUL shapes: {a.shape} @ {b.shape}")
                 env[nid] = np.matmul(a, b)
-            elif node.op == "ADD":
-                a = env[node.inputs[0]]
-                b = env[node.inputs[1]]
-                # Strict broadcast contract:
-                # 1. Exact shapes: A == B
-                # 2. Rank-1 bias: A[M, N] + B[N]
-                # 3. Rank-2 row: A[M, N] + B[1, N]
-                # 4. Rank-4 channel: A[B, C, H, W] + B[1, C, 1, 1] or B[C]
-                is_valid = False
-                if a.shape == b.shape:
-                    is_valid = True
-                elif a.ndim == 2 and b.ndim == 1 and a.shape[1] == b.shape[0]:
-                    is_valid = True
-                elif a.ndim == 2 and b.ndim == 2 and b.shape[0] == 1 and a.shape[1] == b.shape[1]:
-                    is_valid = True
-                elif a.ndim == 4 and b.ndim == 4 and b.shape[0] == 1 and b.shape[2] == 1 and b.shape[3] == 1 and a.shape[1] == b.shape[1]:
-                    is_valid = True
-                elif a.ndim == 4 and b.ndim == 1 and a.shape[1] == b.shape[0]:
-                    b = b.reshape(1, -1, 1, 1)
-                    is_valid = True
-                elif a.ndim == 4 and b.ndim == 3 and a.shape[1] == b.shape[0] and b.shape[1] == 1 and b.shape[2] == 1:
-                    b = b.reshape(1, b.shape[0], 1, 1)
-                    is_valid = True
-                if not is_valid:
-                    raise InvalidShapeError(f"Unsupported ADD broadcast shapes: {a.shape} and {b.shape}")
-                env[nid] = (a + b).astype(np.float32)
-            elif node.op == "MUL":
-                a = env[node.inputs[0]]
-                b = env[node.inputs[1]]
-                is_valid = False
-                if a.shape == b.shape:
-                    is_valid = True
-                elif a.ndim == 2 and b.ndim == 1 and a.shape[1] == b.shape[0]:
-                    is_valid = True
-                elif a.ndim == 2 and b.ndim == 2 and b.shape[0] == 1 and a.shape[1] == b.shape[1]:
-                    is_valid = True
-                elif a.ndim == 4 and b.ndim == 4 and b.shape[0] == 1 and b.shape[2] == 1 and b.shape[3] == 1 and a.shape[1] == b.shape[1]:
-                    is_valid = True
-                elif a.ndim == 4 and b.ndim == 1 and a.shape[1] == b.shape[0]:
-                    b = b.reshape(1, -1, 1, 1)
-                    is_valid = True
-                elif a.ndim == 4 and b.ndim == 3 and a.shape[1] == b.shape[0] and b.shape[1] == 1 and b.shape[2] == 1:
-                    b = b.reshape(1, b.shape[0], 1, 1)
-                    is_valid = True
-                if not is_valid:
-                    raise InvalidShapeError(f"Unsupported MUL broadcast shapes: {a.shape} and {b.shape}")
-                env[nid] = (a * b).astype(np.float32)
-            elif node.op == "RELU":
+            elif op == "ADD":
+                env[nid] = _eval_binary_broadcast(env[node.inputs[0]], env[node.inputs[1]], "ADD", lambda x, y: x + y)
+            elif op == "MUL":
+                env[nid] = _eval_binary_broadcast(env[node.inputs[0]], env[node.inputs[1]], "MUL", lambda x, y: x * y)
+            elif op == "RELU":
                 inp = env[node.inputs[0]]
                 env[nid] = np.maximum(inp, 0.0, dtype=np.float32)
-            elif node.op == "SIGMOID":
+            elif op == "SIGMOID":
                 inp = env[node.inputs[0]]
                 env[nid] = (1.0 / (1.0 + np.exp(-inp))).astype(np.float32)
-            elif node.op == "TANH":
+            elif op == "TANH":
                 inp = env[node.inputs[0]]
                 env[nid] = np.tanh(inp).astype(np.float32)
-            elif node.op == "FLATTEN":
+            elif op == "FLATTEN":
                 inp = env[node.inputs[0]]
                 B = inp.shape[0]
                 env[nid] = inp.reshape(B, -1).astype(np.float32)
-            elif node.op in ("CONV2D", "FUSED_CONV2D_RELU"):
+            elif op in ("CONV2D", "FUSED_CONV2D_RELU"):
                 x = env[node.inputs[0]]
                 w = env[node.inputs[1]]
                 bias = env[node.inputs[2]] if len(node.inputs) == 3 else None

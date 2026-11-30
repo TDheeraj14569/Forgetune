@@ -78,6 +78,7 @@ def check_non_report_dirty(root_dir: str):
         "reports/junit_report.xml",
         "reports/junit_linux.xml",
         "reports/v2_benchmark_report.json",
+        "reports/v2_codegen_latency_breakdown.json",
         "reports/V2_BENCHMARK_REPORT.md",
         "reports/V2_FINAL_CLOSURE_AUDIT.md",
         "reports/V2_REQUIREMENTS_MATRIX.md",

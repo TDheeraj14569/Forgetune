@@ -24,22 +24,24 @@ This document provides mathematical definitions, broadcasting rules, and impleme
 ## 2. Elementwise Addition (`ADD`)
 
 - **Formula:** $C = A + B$
-- **Supported Broadcasting Scenarios:**
+- **Supported Broadcasting Scenarios (PyTorch right-aligned semantics):**
   1. **Strictly Identical Shapes:** $A[B, ...] + B[B, ...]$
   2. **1D Bias Broadcasting over Rank-2:** $A[B, N] + B[N] \implies C_{i, j} = A_{i, j} + B_j$
   3. **Row Broadcasting over Rank-2:** $A[B, N] + B[1, N] \implies C_{i, j} = A_{i, j} + B_{0, j}$
-  4. **Channel Bias over Rank-4 Activation:** $A[B, C, H, W] + B[C] \implies C_{b, c, h, w} = A_{b, c, h, w} + B_c$
+  4. **Width Broadcast over Rank-4 Activation:** $A[B, C, H, W] + B[W]$ or $B[1, 1, 1, W] \implies C_{b, c, h, w} = A_{b, c, h, w} + B_w$
+  5. **Channel Broadcast over Rank-4 Activation:** $A[B, C, H, W] + B[C, 1, 1]$ or $B[1, C, 1, 1] \implies C_{b, c, h, w} = A_{b, c, h, w} + B_c$
 
 ---
 
 ## 3. Elementwise Multiplication (`MUL`)
 
 - **Formula:** $C = A \odot B$
-- **Supported Broadcasting Scenarios:**
+- **Supported Broadcasting Scenarios (PyTorch right-aligned semantics):**
   1. **Identical Shapes:** $A[B, ...] \odot B[B, ...]$
   2. **Vector Scaling over Rank-2:** $A[B, N] \odot B[N] \implies C_{i, j} = A_{i, j} \cdot B_j$
   3. **Row Scaling over Rank-2:** $A[B, N] \odot B[1, N] \implies C_{i, j} = A_{i, j} \cdot B_{0, j}$
-  4. **Channel Scaling over Rank-4:** $A[B, C, H, W] \odot B[C] \implies C_{b, c, h, w} = A_{b, c, h, w} \cdot B_c$
+  4. **Width Scaling over Rank-4 Activation:** $A[B, C, H, W] \odot B[W]$ or $B[1, 1, 1, W] \implies C_{b, c, h, w} = A_{b, c, h, w} \cdot B_w$
+  5. **Channel Scaling over Rank-4 Activation:** $A[B, C, H, W] \odot B[C, 1, 1]$ or $B[1, C, 1, 1] \implies C_{b, c, h, w} = A_{b, c, h, w} \cdot B_c$
 
 ---
 

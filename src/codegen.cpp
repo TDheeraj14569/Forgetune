@@ -869,52 +869,9 @@ void CodeGenerator::emit_entry_point(std::ostringstream& oss, const IRGraph& gra
                     << "    }\n";
                 break;
             }
-            case OpKind::ADD: {
-                std::string a_ptr = get_operand_ptr(node.inputs[0]);
-                std::string b_ptr = get_operand_ptr(node.inputs[1]);
-                const auto& a_shape = graph.get_node(node.inputs[0]).output_meta.shape;
-                const auto& b_shape = graph.get_node(node.inputs[1]).output_meta.shape;
-
-                if (a_shape == b_shape) {
-                    std::string elems = get_elements_expr(node);
-                    oss << "    for (int64_t idx = 0; idx < " << elems << "; ++idx) {\n"
-                        << "        buf_" << id << "[idx] = " << a_ptr << "[idx] + " << b_ptr << "[idx];\n"
-                        << "    }\n";
-                } else if (a_shape.rank() == 2 && b_shape.rank() == 1) {
-                    int64_t N = a_shape.dims[1];
-                    oss << "    for (int64_t i = 0; i < batch_size; ++i) {\n"
-                        << "        for (int64_t j = 0; j < " << N << "; ++j) {\n"
-                        << "            buf_" << id << "[i * " << N << " + j] = "
-                        << a_ptr << "[i * " << N << " + j] + " << b_ptr << "[j];\n"
-                        << "        }\n"
-                        << "    }\n";
-                } else if (a_shape.rank() == 2 && b_shape.rank() == 2 && b_shape.dims[0] == 1) {
-                    int64_t N = a_shape.dims[1];
-                    oss << "    for (int64_t i = 0; i < batch_size; ++i) {\n"
-                        << "        for (int64_t j = 0; j < " << N << "; ++j) {\n"
-                        << "            buf_" << id << "[i * " << N << " + j] = "
-                        << a_ptr << "[i * " << N << " + j] + " << b_ptr << "[j];\n"
-                        << "        }\n"
-                        << "    }\n";
-                } else if (a_shape.rank() == 4) {
-                    int64_t C = a_shape.dims[1];
-                    int64_t H = a_shape.dims[2];
-                    int64_t W = a_shape.dims[3];
-                    oss << "    for (int64_t b = 0; b < batch_size; ++b) {\n"
-                        << "        for (int64_t c = 0; c < " << C << "; ++c) {\n"
-                        << "            float b_val = " << b_ptr << "[c];\n"
-                        << "            for (int64_t h = 0; h < " << H << "; ++h) {\n"
-                        << "                for (int64_t w = 0; w < " << W << "; ++w) {\n"
-                        << "                    size_t idx = ((b * " << C << " + c) * " << H << " + h) * " << W << " + w;\n"
-                        << "                    buf_" << id << "[idx] = " << a_ptr << "[idx] + b_val;\n"
-                        << "                }\n"
-                        << "            }\n"
-                        << "        }\n"
-                        << "    }\n";
-                }
-                break;
-            }
+            case OpKind::ADD:
             case OpKind::MUL: {
+                const char* op_sym = (node.op == OpKind::ADD) ? " + " : " * ";
                 std::string a_ptr = get_operand_ptr(node.inputs[0]);
                 std::string b_ptr = get_operand_ptr(node.inputs[1]);
                 const auto& a_shape = graph.get_node(node.inputs[0]).output_meta.shape;
@@ -923,39 +880,46 @@ void CodeGenerator::emit_entry_point(std::ostringstream& oss, const IRGraph& gra
                 if (a_shape == b_shape) {
                     std::string elems = get_elements_expr(node);
                     oss << "    for (int64_t idx = 0; idx < " << elems << "; ++idx) {\n"
-                        << "        buf_" << id << "[idx] = " << a_ptr << "[idx] * " << b_ptr << "[idx];\n"
+                        << "        buf_" << id << "[idx] = " << a_ptr << "[idx]" << op_sym << b_ptr << "[idx];\n"
                         << "    }\n";
-                } else if (a_shape.rank() == 2 && b_shape.rank() == 1) {
+                } else if (a_shape.rank() == 2 && (b_shape.rank() == 1 || (b_shape.rank() == 2 && b_shape.dims[0] == 1))) {
                     int64_t N = a_shape.dims[1];
                     oss << "    for (int64_t i = 0; i < batch_size; ++i) {\n"
                         << "        for (int64_t j = 0; j < " << N << "; ++j) {\n"
                         << "            buf_" << id << "[i * " << N << " + j] = "
-                        << a_ptr << "[i * " << N << " + j] * " << b_ptr << "[j];\n"
-                        << "        }\n"
-                        << "    }\n";
-                } else if (a_shape.rank() == 2 && b_shape.rank() == 2 && b_shape.dims[0] == 1) {
-                    int64_t N = a_shape.dims[1];
-                    oss << "    for (int64_t i = 0; i < batch_size; ++i) {\n"
-                        << "        for (int64_t j = 0; j < " << N << "; ++j) {\n"
-                        << "            buf_" << id << "[i * " << N << " + j] = "
-                        << a_ptr << "[i * " << N << " + j] * " << b_ptr << "[j];\n"
+                        << a_ptr << "[i * " << N << " + j]" << op_sym << b_ptr << "[j];\n"
                         << "        }\n"
                         << "    }\n";
                 } else if (a_shape.rank() == 4) {
                     int64_t C = a_shape.dims[1];
                     int64_t H = a_shape.dims[2];
                     int64_t W = a_shape.dims[3];
-                    oss << "    for (int64_t b = 0; b < batch_size; ++b) {\n"
-                        << "        for (int64_t c = 0; c < " << C << "; ++c) {\n"
-                        << "            float b_val = " << b_ptr << "[c];\n"
-                        << "            for (int64_t h = 0; h < " << H << "; ++h) {\n"
-                        << "                for (int64_t w = 0; w < " << W << "; ++w) {\n"
-                        << "                    size_t idx = ((b * " << C << " + c) * " << H << " + h) * " << W << " + w;\n"
-                        << "                    buf_" << id << "[idx] = " << a_ptr << "[idx] * b_val;\n"
-                        << "                }\n"
-                        << "            }\n"
-                        << "        }\n"
-                        << "    }\n";
+                    bool is_width_bcast = (b_shape.rank() == 1) ||
+                                          (b_shape.rank() == 4 && b_shape.dims[1] == 1 && b_shape.dims[2] == 1);
+                    if (is_width_bcast) {
+                        oss << "    for (int64_t b = 0; b < batch_size; ++b) {\n"
+                            << "        for (int64_t c = 0; c < " << C << "; ++c) {\n"
+                            << "            for (int64_t h = 0; h < " << H << "; ++h) {\n"
+                            << "                for (int64_t w = 0; w < " << W << "; ++w) {\n"
+                            << "                    size_t idx = ((b * " << C << " + c) * " << H << " + h) * " << W << " + w;\n"
+                            << "                    buf_" << id << "[idx] = " << a_ptr << "[idx]" << op_sym << b_ptr << "[w];\n"
+                            << "                }\n"
+                            << "            }\n"
+                            << "        }\n"
+                            << "    }\n";
+                    } else {
+                        oss << "    for (int64_t b = 0; b < batch_size; ++b) {\n"
+                            << "        for (int64_t c = 0; c < " << C << "; ++c) {\n"
+                            << "            float b_val = " << b_ptr << "[c];\n"
+                            << "            for (int64_t h = 0; h < " << H << "; ++h) {\n"
+                            << "                for (int64_t w = 0; w < " << W << "; ++w) {\n"
+                            << "                    size_t idx = ((b * " << C << " + c) * " << H << " + h) * " << W << " + w;\n"
+                            << "                    buf_" << id << "[idx] = " << a_ptr << "[idx]" << op_sym << "b_val;\n"
+                            << "                }\n"
+                            << "            }\n"
+                            << "        }\n"
+                            << "    }\n";
+                    }
                 }
                 break;
             }

@@ -52,19 +52,19 @@
 
 ### The Systems Bottleneck in Production CPU Inference
 In edge microservices, low-latency scoring services, and embedded environments, deploying deep learning models via general-purpose deep learning frameworks (e.g. PyTorch, TensorFlow) incurs massive overheads:
-1. **Interpreter Traversal & Virtual Dispatch Overhead:** For small-to-medium neural networks (e.g. MLPs, small CNNs), Python runtime overhead, operator graph traversal, dynamic tensor abstraction metadata allocation, and polymorphic operator dispatch consume **up to 90% of total end-to-end inference latency**, completely dwarfing the actual floating-point compute time of the underlying GEMM and convolution loops.
-2. **Activation Lifetime Fragmentation & Heap Allocation Churn:** Dynamic frameworks allocate independent heap buffers for every intermediate layer output on each inference pass. This creates severe heap allocation churn, cache-line pollution, and memory fragmentation.
-3. **Deployment Bloat & Fragile Dependency Chains:** Standard framework runtimes require binary deployments exceeding **500 MB** (`libtorch`, CUDA stubs, runtime dependencies), complicating container spin-up, edge deployment, and cross-platform portability.
+1. **Interpreter Traversal & Virtual Dispatch Overhead:** For compact neural networks (such as our tested MLPs and small CNNs under PyTorch 2.14.1+cpu eager execution), Python framework dispatch, operator graph traversal, and tensor metadata handling can dominate total end-to-end inference latency, dwarfing the actual floating-point compute time of the underlying GEMM and convolution loops.
+2. **Activation Lifetime Fragmentation & Heap Allocation Churn:** Eager framework execution manages dynamically allocated intermediate tensor buffers across layers on each inference pass, increasing allocation churn and memory traffic.
+3. **Deployment Footprint & Dependency Chains:** Full PyTorch CPU runtime installs occupy hundreds of megabytes (**> 500 MB** on disk across `libtorch` and runtime libraries), complicating lightweight container spin-up, edge deployment, and standalone C/C++ integration.
 
 ### The Solution: ForgeTune v2.0
-**ForgeTune v2.0** is an independent, ahead-of-time (AOT) C++17 inference compiler and zero-dependency native runtime. It ingests PyTorch models, lowers them into a strongly typed Intermediate Representation (IR Schema 2.0), applies graph optimizations (constant folding, algebraic simplification, multi-operator loop fusion), plans intermediate memory using topological interval coloring, and emits pure C++17 shared libraries (`.dll` on Windows, `.so` on Linux) with a versioned C ABI.
+**ForgeTune v2.0** is an independent, ahead-of-time (AOT) C++17 inference compiler and native runtime with no ML framework runtime dependencies. It ingests PyTorch models, lowers them into a strongly typed Intermediate Representation (IR Schema 2.0), applies graph optimizations (constant folding, algebraic simplification, multi-operator loop fusion), plans intermediate memory using topological interval coloring, and emits pure C++17 shared libraries (`.dll` on Windows, `.so` on Linux) with a versioned C ABI.
 
 ### Key Architectural Achievements:
-* **Genuine End-to-End Acceleration:** Delivers up to **$9.39\times$ E2E speedup** over PyTorch eager execution in real-world Python caller benchmarks and up to **$8.30\times$** in controlled single-threaded comparisons.
+* **Genuine End-to-End Acceleration:** Delivers up to **$9.39\times$ E2E speedup** (Model C Small CNN, $B=4$) over 8-thread PyTorch eager execution and up to **$8.30\times$** (Model C Small CNN, $B=16$) in 1-thread comparisons on the Ryzen 7 7730U / Windows 11 benchmark host.
 * **Zero Steady-State Native Heap Allocations:** All intermediate tensor storage is packed into a single, pre-allocated, 64-byte SIMD cache-aligned memory arena (`AlignedArenaPool`). Inference runs with **zero additional intermediate-arena allocations after warm-up** (deterministic steady-state memory reuse).
 * **38.5% to 58.6% Intermediate Buffer Reduction:** Topological interval coloring computes tensor birth and death lifetimes, overlaying mutually disjoint intermediate buffers in time.
-* **True Dynamic Batching:** Inner loops are parameterized on batch size $B$ (tested by default for $B \in [1, 128]$, configurable up to $1,000,000$ via `max_batch_size`). A single compiled native artifact executes variable-batch requests without recompilation or runtime dispatch guards.
-* **Pure C ABI Independence:** Compiled artifacts execute with **no Python, PyTorch, or ML framework runtime dependency** (relying solely on standard C/C++ runtime). They can be linked directly into C, C++, or Rust native binaries.
+* **True Dynamic Batching:** Inner loops are parameterized on batch size $B$ (tested by default for $B \in [1, 128]$, configurable up to $1,000,000$ via `max_batch_size`). A single compiled native artifact executes variable-batch requests without recompilation or kernel-selection dispatch while enforcing runtime input shape and batch-bound validation.
+* **Pure C ABI Independence:** Compiled artifacts execute with **no Python, PyTorch, or ML framework runtime dependency** (linking only standard C/C++ runtime libraries). They can be linked directly into C, C++, or Rust native binaries.
 * **Statistically Certified Non-Inferiority ($N=100$ Interleaved Blocks):** Evaluated under a pre-declared balanced randomized paired block protocol ($B=64$, Model C). Non-inferiority is decisively certified over single-threaded PyTorch: classical IID $t = 29.21$, $p = 9.25 \times 10^{-51} \ll 0.0001$; Newey-West HAC adjusted $SE_{HAC} = 3.04\ \mu\text{s}$, $t_{HAC} = 28.95$, $p = 2.03 \times 10^{-50} \ll 0.0001$ with a mean latency reduction of $+70.58\ \mu\text{s}$.
 * **100% Bitwise Reproducibility:** Three-round independent clean rebuild protocol demonstrates **0 bit divergences across 65,536 float32 outputs** (0/2,097,152 bits mismatched) on Model A (Dynamic TinyMLP).
 * **Zero Project-Source Warnings:** Native engine CLI, pybind11 extension, and standalone unit test binaries compile with **0 project-source warnings and 0 errors** under `-Wall -Wextra -std=c++17 -O2`.
@@ -75,14 +75,14 @@ In edge microservices, low-latency scoring services, and embedded environments, 
 
 | Systems Engineering Dimension | PyTorch Eager Runtime | ForgeTune v2.0 Native Compiler |
 |---|---|---|
-| **Runtime Deployment Footprint** | Full framework runtime (> 500 MB installed) | **< 1 MB** (Self-contained `.dll` / `.so`) |
-| **Execution Dependency** | Python interpreter + PyTorch C++ runtime (`libtorch`) | **No framework runtime dependency** (Pure C ABI relying solely on standard C/C++ runtime; runs in C, C++, Rust, Python) |
-| **Intermediate Memory Strategy** | Dynamic per-layer allocation & free | **Topological interval-colored arena (38.5%–58.6% buffer reduction)** |
-| **Steady-State Heap Allocations** | Recurring heap churn during inference passes | **Zero additional intermediate-arena allocations after warm-up (deterministic steady-state memory reuse)** |
+| **Runtime Deployment Footprint** | Full framework runtime install (> 500 MB) | **< 1 MB** (Standalone `.dll` / `.so` linking standard C/C++ runtime) |
+| **Execution Dependency** | Python interpreter + PyTorch C++ runtime (`libtorch`) | **No ML framework runtime dependency** (Pure C ABI; runs in C, C++, Rust, Python) |
+| **Intermediate Memory Strategy** | Dynamic per-layer eager tensor allocation | **Topological interval-colored arena (38.5%–58.6% buffer reduction)** |
+| **Steady-State Heap Allocations** | Dynamic tensor management across eager layers | **Zero additional intermediate-arena allocations after warm-up (deterministic steady-state memory reuse)** |
 | **Dynamic Batch Flexibility** | Dynamic shapes with framework dispatch overhead | **Static loop parametrization (default $B \in [1, 128]$, configurable up to $1,000,000$)** |
 | **Operator & Activation Fusion** | Separate kernel launches with intermediate memory traffic | **`CONV2D + RELU` & `MATMUL + ADD + RELU` cache-resident loops** |
 | **Python Call Latency (P50)** | 25.85 μs – 391.78 μs (Model dependent, measured across Models A–C) | **6.20 μs – 373.83 μs (Up to 9.39x E2E acceleration)** |
-| **Numerical Bitwise Reproducibility** | Non-deterministic across minor builds / thread schedulers | **Bit-exact reproducibility verified on Model A (0/2,097,152 bits)** |
+| **Numerical Bitwise Reproducibility** | Library- & thread-schedule-dependent CPU dispatch | **Bitwise reproducible across 3 clean rebuilds on Model A (0/2,097,152 bits)** |
 
 ---
 
@@ -620,10 +620,10 @@ ForgeTune implements dedicated AST emitters, reference interpreters, and graph v
 | `INPUT` | Symbolic dynamic leading batch input tensor $[B, \dots]$ | Entry node |
 | `CONST` | Statically folded weight/bias constant buffer | Parameter lifting |
 | `MATMUL` | High-performance GEMM with transposed weight caching | Fuses with `ADD` and `RELU` |
-| `ADD` | Broadcastable elementwise vector/matrix addition | Fuses with `MATMUL` and `RELU` |
-| `MUL` | Elementwise multiplication with broadcast support | Scalar and tensor broadcasting |
+| `ADD` | Right-aligned broadcastable addition (`[N]`, `[1, N]`, width `[W]`/`[1, 1, 1, W]`, channel `[C, 1, 1]`/`[1, C, 1, 1]`) | Fuses with `MATMUL` and `RELU` |
+| `MUL` | Right-aligned broadcastable multiplication (`[N]`, `[1, N]`, width `[W]`/`[1, 1, 1, W]`, channel `[C, 1, 1]`/`[1, C, 1, 1]`) | Width and channel tensor broadcasting |
 | `RELU` | Rectified linear activation $\max(0, x)$ | Fuses with `CONV2D` and `MATMUL+ADD` |
-| `SIGMOID` | Numerically stable sigmoid $\sigma(x) = \frac{1}{1 + e^{-x}}$ | Standalone activation |
+| `SIGMOID` | Direct IEEE-754 float32 sigmoid $\sigma(x) = \frac{1}{1 + e^{-x}}$ | Standalone activation |
 | `TANH` | Hyperbolic tangent activation | Standalone activation |
 | `CONV2D` | 2D Spatial Convolution (NCHW, OIHW, stride, pad, dilation) | Fuses with `RELU` (`FUSED_CONV2D_RELU`) |
 | `FLATTEN` | Preserves leading batch dimension while flattening spatial dimensions | Pre-FC layer transition |

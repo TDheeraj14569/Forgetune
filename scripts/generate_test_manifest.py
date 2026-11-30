@@ -88,29 +88,11 @@ class TestResultCollector:
                 "details": exc_repr.splitlines()[-1] if exc_repr else ""
             }
 
-def main():
-    root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    os.chdir(root_dir)
+def reconcile_collector(collector: TestResultCollector, cpp_results: list, pytest_rc: int, platform_str: str = None) -> dict:
+    """Reconciles collected/executed pytest and native C++ test counts cleanly."""
+    if platform_str is None:
+        platform_str = sys.platform
 
-    collector = TestResultCollector()
-    print("Running Pytest suite to generate authoritative manifest...")
-    pytest_rc = pytest.main(["tests/", "-q", "--tb=line"], plugins=[collector])
-
-    # Run native C++ test suite dynamically in-process via _forgetune_cpp
-    from forgetune import _forgetune_cpp as cpp
-    if not hasattr(cpp, "run_cpp_test_suite_detailed"):
-        raise RuntimeError("Detailed native test registry unavailable. Rebuild the native extension before generating the manifest.")
-
-    cpp_results = cpp.run_cpp_test_suite_detailed()
-    cpp_tests_count = len(cpp_results)
-    cpp_passed_count = sum(1 for _, passed in cpp_results if passed)
-    cpp_test_cases = [
-        {"name": name, "status": "passed" if passed else "failed"}
-        for name, passed in cpp_results
-    ]
-    cpp_res = 0 if cpp_passed_count == cpp_tests_count else 1
-
-    # Reconciled execution accounting: executed includes passed, failed, and errors
     executed_py_tests = sum(1 for r in collector.results.values() if r["outcome"] in ("passed", "failed", "error"))
     total_py_collected = collector.total_collected
     passed_py = sum(1 for r in collector.results.values() if r["outcome"] == "passed")
@@ -119,9 +101,73 @@ def main():
     error_py = sum(1 for r in collector.results.values() if r["outcome"] == "error")
     coll_err_py = len(collector.collection_errors)
 
-    # Reconciliation check: collected items = passed + failed + skipped + errors (collection errors recorded separately)
     assert total_py_collected == (passed_py + skipped_py + failed_py + error_py), \
         f"Manifest test accounting mismatch: collected {total_py_collected} != passed ({passed_py}) + skipped ({skipped_py}) + failed ({failed_py}) + error ({error_py})"
+
+    cpp_tests_count = len(cpp_results)
+    cpp_passed_count = sum(1 for _, passed in cpp_results if passed)
+    cpp_res = 0 if cpp_passed_count == cpp_tests_count else 1
+
+    APPROVED_LINUX_SKIP_NODE = "tests/correctness/test_audit_regressions.py::test_regression_locked_dll_raises_informative_compilation_error"
+    allowed_skips = {APPROVED_LINUX_SKIP_NODE} if platform_str != "win32" else set()
+    unapproved_skips = [
+        nid for nid, r in collector.results.items()
+        if r.get("outcome") == "skipped" and not any(nid.replace("\\", "/").strip() == allowed or nid.replace("\\", "/").strip().endswith(allowed) for allowed in allowed_skips)
+    ]
+
+    return {
+        "total_python_tests_collected": total_py_collected,
+        "total_python_tests_executed": executed_py_tests,
+        "python_passed": passed_py,
+        "python_skipped": skipped_py,
+        "python_failed": failed_py,
+        "python_error": error_py,
+        "python_collection_error": coll_err_py,
+        "native_cpp_tests": cpp_tests_count,
+        "native_cpp_passed": cpp_passed_count,
+        "total_tests_available": total_py_collected + cpp_tests_count,
+        "total_passing": passed_py + cpp_passed_count,
+        "total_blocked_by_sac": sum(1 for r in collector.results.values() if "WinError 4551" in str(r.get("exception_type", "")) or "4551" in str(r.get("details", ""))),
+        "pytest_return_code": int(pytest_rc),
+        "cpp_return_code": cpp_res,
+        "unapproved_skips": unapproved_skips,
+        "all_ok": (
+            pytest_rc == 0 and cpp_res == 0 and coll_err_py == 0
+            and error_py == 0 and failed_py == 0 and len(unapproved_skips) == 0
+        ),
+    }
+
+
+def main(argv=None):
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Generate authoritative ForgeTune test manifest JSON")
+    parser.add_argument("--tests-dir", default="tests/", help="Pytest target path (default: tests/)")
+    parser.add_argument("--output", default="reports/v2_test_manifest.json", help="Output JSON manifest path")
+    cli_args = parser.parse_args(argv)
+
+    root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    os.chdir(root_dir)
+
+    collector = TestResultCollector()
+    print("Running Pytest suite to generate authoritative manifest...")
+    pytest_rc = pytest.main([cli_args.tests_dir, "-q", "--tb=line"], plugins=[collector])
+
+    # Run native C++ test suite dynamically in-process via _forgetune_cpp
+    from forgetune import _forgetune_cpp as cpp
+    from forgetune.manifest import write_atomic_json
+    if not hasattr(cpp, "run_cpp_test_suite_detailed"):
+        raise RuntimeError("Detailed native test registry unavailable. Rebuild the native extension before generating the manifest.")
+
+    cpp_results = cpp.run_cpp_test_suite_detailed()
+    cpp_test_cases = [
+        {"name": name, "status": "passed" if passed else "failed"}
+        for name, passed in cpp_results
+    ]
+
+    reconciled = reconcile_collector(collector, cpp_results, pytest_rc, sys.platform)
+    total_py_collected = reconciled["total_python_tests_collected"]
+    cpp_tests_count = reconciled["native_cpp_tests"]
 
     git_sha = "unknown"
     git_branch = "unknown"
@@ -132,10 +178,12 @@ def main():
         "reports/v2_test_manifest.json",
         "reports/v2_paired_b64_benchmark_data.json",
         "reports/v2_benchmark_report.json",
+        "reports/v2_codegen_latency_breakdown.json",
         "reports/V2_BENCHMARK_REPORT.md",
         "reports/V2_FINAL_VERIFICATION.md",
         "reports/V2_MEMORY_REPORT.md",
         "reports/V2_FINAL_CLOSURE_AUDIT.md",
+        "reports/V2_REQUIREMENTS_MATRIX.md",
         "reports/junit_report.xml",
         "reports/junit_linux.xml",
     }
@@ -161,6 +209,25 @@ def main():
     except Exception:
         pass
 
+    summary_dict = {
+        k: reconciled[k]
+        for k in (
+            "total_python_tests_collected",
+            "total_python_tests_executed",
+            "python_passed",
+            "python_skipped",
+            "python_failed",
+            "python_error",
+            "python_collection_error",
+            "native_cpp_tests",
+            "native_cpp_passed",
+            "total_tests_available",
+            "total_passing",
+            "total_blocked_by_sac",
+            "pytest_return_code",
+        )
+    }
+
     manifest = {
         "metadata": {
             "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -173,29 +240,16 @@ def main():
             "dirty_files": dirty_files,
             "harness_description": f"ForgeTune Authoritative Test Manifest ({total_py_collected} collected pytest items + {cpp_tests_count} native C++ unit tests)"
         },
-        "summary": {
-            "total_python_tests_collected": total_py_collected,
-            "total_python_tests_executed": executed_py_tests,
-            "python_passed": passed_py,
-            "python_skipped": skipped_py,
-            "python_failed": failed_py,
-            "python_error": error_py,
-            "python_collection_error": coll_err_py,
-            "native_cpp_tests": cpp_tests_count,
-            "native_cpp_passed": cpp_passed_count,
-            "total_tests_available": total_py_collected + cpp_tests_count,
-            "total_passing": passed_py + cpp_passed_count,
-            "total_blocked_by_sac": sum(1 for r in collector.results.values() if "WinError 4551" in str(r.get("exception_type", "")) or "4551" in str(r.get("details", ""))),
-            "pytest_return_code": int(pytest_rc)
-        },
+        "summary": summary_dict,
         "native_cpp_test_cases": cpp_test_cases,
         "python_tests": {**collector.collection_errors, **collector.results}
     }
 
-    os.makedirs("reports", exist_ok=True)
-    manifest_path = "reports/v2_test_manifest.json"
-    with open(manifest_path, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
+    out_dir = os.path.dirname(os.path.abspath(cli_args.output))
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+    manifest_path = cli_args.output
+    write_atomic_json(manifest_path, manifest)
 
     print("\n=======================================================")
     print(" AUTHORITATIVE TEST MANIFEST GENERATION SUMMARY")
@@ -213,24 +267,14 @@ def main():
     print(f" Pytest Return Code:       {manifest['summary']['pytest_return_code']}")
     print(f" Saved to:                 {manifest_path}")
 
-    has_collection_error = (coll_err_py > 0)
-    has_error = (error_py > 0)
-    has_failed = (failed_py > 0)
-
-    APPROVED_LINUX_SKIP_NODE = "tests/correctness/test_audit_regressions.py::test_regression_locked_dll_raises_informative_compilation_error"
-    allowed_skips = {APPROVED_LINUX_SKIP_NODE} if sys.platform != "win32" else set()
-    unapproved_skips = [
-        nid for nid, r in collector.results.items()
-        if r.get("outcome") == "skipped" and not any(nid.replace("\\", "/").strip() == allowed or nid.replace("\\", "/").strip().endswith(allowed) for allowed in allowed_skips)
-    ]
-    has_unapproved_skip = len(unapproved_skips) > 0
-    if has_unapproved_skip:
+    unapproved_skips = reconciled["unapproved_skips"]
+    if unapproved_skips:
         print(f"[-] Unapproved test skips detected ({len(unapproved_skips)}):")
         for s in unapproved_skips:
             print(f"    - {s}")
 
-    if pytest_rc != 0 or cpp_res != 0 or has_collection_error or has_error or has_failed or has_unapproved_skip:
-        print(f"[-] Test manifest generation completed with errors/failures/unapproved skips (pytest_rc={pytest_rc}, cpp_res={cpp_res})")
+    if not reconciled["all_ok"]:
+        print(f"[-] Test manifest generation completed with errors/failures/unapproved skips (pytest_rc={pytest_rc}, cpp_res={reconciled['cpp_return_code']})")
         sys.exit(int(pytest_rc) if pytest_rc != 0 else 1)
 
 if __name__ == "__main__":

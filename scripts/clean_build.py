@@ -24,13 +24,16 @@ def clean_build():
         os.path.join(root_dir, "bin"),
     ]
 
+    cleanup_errors = []
     for d in dirs_to_clean:
         if os.path.exists(d):
             print(f"Removing build artifact directory: {d}")
             try:
                 shutil.rmtree(d)
             except Exception as e:
-                print(f"Warning: could not completely remove {d}: {e}")
+                cleanup_errors.append(f"{d}: {e}")
+            if os.path.exists(d):
+                cleanup_errors.append(f"{d}: directory still exists after removal attempt")
 
     ext_patterns = [
         os.path.join(root_dir, "python", "forgetune", "_forgetune_cpp*.pyd"),
@@ -42,7 +45,15 @@ def clean_build():
             try:
                 os.remove(ext_file)
             except Exception as e:
-                print(f"Warning: could not remove {ext_file}: {e}")
+                cleanup_errors.append(f"{ext_file}: {e}")
+            if os.path.exists(ext_file):
+                cleanup_errors.append(f"{ext_file}: file still exists after removal attempt")
+
+    if cleanup_errors:
+        print("ERROR: Clean build aborted because existing build artifacts could not be removed:")
+        for err in cleanup_errors:
+            print(f"  - {err}")
+        sys.exit(1)
 
     # Recreate build and bin directories
     os.makedirs(os.path.join(root_dir, "build"), exist_ok=True)

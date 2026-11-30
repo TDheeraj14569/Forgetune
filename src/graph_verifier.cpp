@@ -212,12 +212,12 @@ VerificationResult verify_graph(const IRGraph& graph, bool check_throw) {
                     const auto& ashape = a.output_meta.shape;
                     const auto& bshape = b.output_meta.shape;
 
-                    // Supported ADD/MUL broadcasting contract:
+                    // Supported ADD/MUL broadcasting contract (PyTorch right-aligned rules):
                     // 1. Equal shapes: A == B -> Out == A
                     // 2. Rank-1 bias over rank-2 last dim: A[B, N], B[N] -> Out[B, N]
                     // 3. Rank-2 broadcast row: A[B, N], B[1, N] -> Out[B, N]
-                    // 4. Rank-4 exact broadcast: A[B, C, H, W], B[B, C, H, W] -> Out[B, C, H, W]
-                    // 5. Rank-4 channel broadcast: A[B, C, H, W], B[C] or B[C, 1, 1] or B[1, C, 1, 1] -> Out[B, C, H, W]
+                    // 4. Rank-4 width broadcast: A[B, C, H, W], B[W] or B[1, 1, 1, W] -> Out[B, C, H, W]
+                    // 5. Rank-4 channel broadcast: A[B, C, H, W], B[C, 1, 1] or B[1, C, 1, 1] -> Out[B, C, H, W]
                     bool valid_broadcast = false;
                     TensorShape expected_out;
 
@@ -230,7 +230,11 @@ VerificationResult verify_graph(const IRGraph& graph, bool check_throw) {
                     } else if (ashape.rank() == 2 && bshape.rank() == 2 && bshape.dims[0] == 1 && ashape.dims[1] == bshape.dims[1]) {
                         valid_broadcast = true;
                         expected_out = ashape;
-                    } else if (ashape.rank() == 4 && bshape.rank() == 1 && ashape.dims[1] == bshape.dims[0]) {
+                    } else if (ashape.rank() == 4 && bshape.rank() == 1 && ashape.dims[3] == bshape.dims[0]) {
+                        valid_broadcast = true;
+                        expected_out = ashape;
+                    } else if (ashape.rank() == 4 && bshape.rank() == 4 && bshape.dims[0] == 1 &&
+                               bshape.dims[1] == 1 && bshape.dims[2] == 1 && ashape.dims[3] == bshape.dims[3]) {
                         valid_broadcast = true;
                         expected_out = ashape;
                     } else if (ashape.rank() == 4 && bshape.rank() == 3 && ashape.dims[1] == bshape.dims[0] &&

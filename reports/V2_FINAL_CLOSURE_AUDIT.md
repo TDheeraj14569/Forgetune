@@ -201,7 +201,7 @@ The authoritative benchmark dataset on disk in `reports/v2_benchmark_report.json
 
 ### 6.2 Expanded Paired Benchmark Experiment ($N=100$ Blocks, Model C $B=64$)
 
-An expanded paired-block experiment was executed on the host with alternating execution order across 100 blocks (`reports/v2_paired_b64_benchmark_data.json`, Run ID `7d10decd-d13d-416d-aa62-fe759e31754f`):
+An expanded paired-block experiment was executed on the host with deterministic seeded balanced randomized order across 100 blocks (`reports/v2_paired_b64_benchmark_data.json`, Run ID `7d10decd-d13d-416d-aa62-fe759e31754f`):
 
 $$D_i = \text{Latency}(\text{PyTorch 1T})_i - \text{Latency}(\text{ForgeTune E2E})_i$$
 
@@ -252,7 +252,7 @@ $$D_i = \text{Latency}(\text{PyTorch 1T})_i - \text{Latency}(\text{ForgeTune E2E
 | **REQ-05** | **IR & Schema** | Versioned IR schema 2.0 with symbolic dims | `src/json_io.cpp` | `tests/unit/test_v2_ir.py` | Executed cleanly | **PASS** |
 | **REQ-06** | **IR & Schema** | Rank-4 tensor metadata ($[B, C, H, W]$) | `src/graph_verifier.cpp` | `tests/unit/test_v2_ir.py` | Executed cleanly | **PASS** |
 | **REQ-07** | **Operators** | Elementwise multiplication (`MUL`) | `src/interpreter.cpp`, `src/codegen.cpp` | `tests/unit/test_v2_operators.py` | Executed cleanly | **PASS** |
-| **REQ-08** | **Operators** | Numerically stable `SIGMOID` | `src/interpreter.cpp`, `src/codegen.cpp` | `tests/unit/test_v2_operators.py` | Executed cleanly | **PASS** |
+| **REQ-08** | **Operators** | Direct IEEE-754 float32 `SIGMOID` | `src/interpreter.cpp`, `src/codegen.cpp` | `tests/unit/test_v2_operators.py` | Executed cleanly | **PASS** |
 | **REQ-09** | **Operators** | Numerically stable `TANH` | `src/interpreter.cpp`, `src/codegen.cpp` | `tests/unit/test_v2_operators.py` | Executed cleanly | **PASS** |
 | **REQ-10** | **Operators** | Float32 2D Convolution (`CONV2D`) | `src/interpreter.cpp`, `src/codegen.cpp` | `tests/unit/test_v2_conv2d.py` | Executed cleanly | **PASS** |
 | **REQ-11** | **Operators** | Spatial flattening (`FLATTEN`) | `src/interpreter.cpp`, `src/codegen.cpp` | `tests/unit/test_v2_operators.py` | Executed cleanly | **PASS** |

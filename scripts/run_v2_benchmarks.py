@@ -16,14 +16,53 @@ import sys
 import json
 import time
 import shutil
+import hashlib
+import argparse
+import subprocess
 import torch
 import torch.nn as nn
 import numpy as np
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "python")))
+sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
 from forgetune import compile_model, get_machine_metadata
 from forgetune.manifest import write_atomic_json
+from v2_verify_all import compute_working_tree_fingerprint, check_non_report_dirty
+
+
+def _compute_source_tree_fingerprint(repo_root: str) -> str:
+    """Computes SHA-256 over all tracked and untracked non-ignored source files on disk (excluding build/ and reports/)."""
+    res = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        return "unverified-git-unavailable"
+    excluded_prefixes = ("build/", "reports/", ".venv/", ".pytest_cache/", "__pycache__/", "bin/")
+    files = []
+    for line in res.stdout.splitlines():
+        rel_norm = line.strip().replace("\\", "/")
+        if not rel_norm or any(rel_norm.startswith(p) for p in excluded_prefixes):
+            continue
+        if rel_norm.endswith((".pyc", ".build_meta.json")):
+            continue
+        if os.path.isfile(os.path.join(repo_root, rel_norm)):
+            files.append(rel_norm)
+    h = hashlib.sha256()
+    for rel_norm in sorted(set(files)):
+        full_p = os.path.join(repo_root, rel_norm)
+        f_size = os.path.getsize(full_p)
+        h.update(rel_norm.encode("utf-8"))
+        h.update(b"\0")
+        h.update(str(f_size).encode("ascii"))
+        h.update(b"\0")
+        with open(full_p, "rb") as fp:
+            while chunk := fp.read(65536):
+                h.update(chunk)
+    return h.hexdigest()
 
 # Model Definitions
 class DynamicTinyMLP(nn.Module):
@@ -86,10 +125,25 @@ def measure_pytorch_latency(model, x, warmup=25, iters=100, num_threads=None):
     finally:
         torch.set_num_threads(orig_threads)
 
-def run_benchmarks():
+def run_benchmarks(allow_dirty: bool = False):
     print("=================================================================")
     print(" ForgeTune v2.0 Comprehensive Multi-Model Benchmark Suite")
     print("=================================================================")
+
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    rev_p = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo_root, capture_output=True, text=True)
+    git_head = rev_p.stdout.strip() if rev_p.returncode == 0 else "unknown"
+    non_report_dirty = check_non_report_dirty(repo_root)
+    source_files_clean = len(non_report_dirty) == 0
+    if not source_files_clean and not allow_dirty:
+        raise RuntimeError(
+            "Refusing to run benchmark with uncommitted source changes "
+            f"(pass --allow-dirty to override): {non_report_dirty}"
+        )
+    st_p = subprocess.run(["git", "status", "--porcelain"], cwd=repo_root, capture_output=True, text=True)
+    working_tree_clean = (st_p.returncode == 0 and len(st_p.stdout.strip()) == 0)
+    source_tree_fp = _compute_source_tree_fingerprint(repo_root)
+    working_tree_fp = compute_working_tree_fingerprint(repo_root)
 
     machine_meta = get_machine_metadata()
     default_threads = torch.get_num_threads()
@@ -100,11 +154,6 @@ def run_benchmarks():
     print("Default Threads:  " + str(default_threads))
     print("=================================================================")
 
-    import subprocess
-    rev_p = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True)
-    tree_p = subprocess.run(["git", "write-tree"], capture_output=True, text=True)
-    git_head = rev_p.stdout.strip() if rev_p.returncode == 0 else "unknown"
-    git_tree = tree_p.stdout.strip() if tree_p.returncode == 0 else "unknown"
     run_timestamp = time.strftime('%Y-%m-%d %H:%M:%S')
     run_id = f"v2-bench-{int(time.time())}-{git_head[:8]}"
 
@@ -124,7 +173,11 @@ def run_benchmarks():
         "run_provenance": {
             "run_id": run_id,
             "git_commit": git_head,
-            "tree_fingerprint": git_tree,
+            "tree_fingerprint": source_tree_fp,
+            "working_tree_fingerprint": working_tree_fp,
+            "working_tree_clean": working_tree_clean,
+            "source_files_clean": source_files_clean,
+            "dirty_source_files": non_report_dirty,
             "timestamp": run_timestamp,
         },
         "metadata": {
@@ -308,7 +361,9 @@ def run_benchmarks():
         f"**Date:** {time.strftime('%Y-%m-%d %H:%M:%S')}",
         f"**Run ID:** `{run_id}`",
         f"**Git Commit:** `{git_head}`",
-        f"**Tree Fingerprint:** `{git_tree}`",
+        f"**Source Tree Fingerprint:** `{source_tree_fp}`",
+        f"**Working Tree Fingerprint:** `{working_tree_fp}`",
+        f"**Working Tree Clean:** `{'True' if working_tree_clean else 'False'}` (Source clean: `{'True' if source_files_clean else 'False'}`)",
         f"**Host Platform:** {machine_meta['system']} {machine_meta['release']} ({machine_meta['machine']})",
         f"**Processor:** {machine_meta['processor']}",
         f"**Python Runtime:** {machine_meta['python_version']}",
@@ -416,41 +471,11 @@ def run_benchmarks():
     paired_data_path = os.path.join("reports", "v2_paired_b64_benchmark_data.json")
     if os.path.isfile(paired_data_path):
         try:
+            from run_v2_paired_benchmark import render_paired_markdown_section
+
             with open(paired_data_path, "r", encoding="utf-8") as f:
                 pdata = json.load(f)
-            p_stats = pdata.get("summary_statistics", {})
-            pt_m = p_stats.get("pytorch_1thread_median_us", 0.0)
-            ft_m = p_stats.get("forgetune_e2e_median_us", 0.0)
-            m_diff = p_stats.get("mean_difference_us", 0.0)
-            med_diff = p_stats.get("median_difference_us", 0.0)
-            se_d = p_stats.get("standard_error_us", 0.0)
-            df_d = p_stats.get("degrees_of_freedom", 99)
-            sd_d = p_stats.get("std_dev_us", 0.0)
-            t_ni = p_stats.get("t_stat_non_inferiority", 0.0)
-            p_ni = p_stats.get("p_val_non_inferiority", 0.0)
-            eq_m = pdata.get("metadata", {}).get("equivalence_margin_us", 17.97)
-            ci90 = p_stats.get("ci_90_percent", [0.0, 0.0])
-            b_mean = p_stats.get("bootstrap_ci_90", [0.0, 0.0])
-            b_med = p_stats.get("bootstrap_median_ci_90", [0.0, 0.0])
-
-            md_lines.extend([
-                "---",
-                "",
-                "## 4. Statistically Rigorous Paired Hypothesis Testing ($N=100$ Blocks)",
-                "",
-                "To evaluate Model C at $B=64$ without sequential bias, an interleaved 100-block paired experiment was executed with alternating execution order (`reports/v2_paired_b64_benchmark_data.json`):",
-                f"- **PyTorch 1-Thread E2E Median:** ${pt_m:.2f}\\ \\mu\\text{{s}}$",
-                f"- **ForgeTune E2E Median:** ${ft_m:.2f}\\ \\mu\\text{{s}}$",
-                f"- **Mean Paired Difference ($\\bar{{d}} = t_{{PT1}} - t_{{FT}}$):** ${m_diff:+.2f}\\ \\mu\\text{{s}}$ paired latency reduction (ForgeTune faster)",
-                f"- **Median Paired Difference:** ${med_diff:+.2f}\\ \\mu\\text{{s}}$",
-                f"- **Standard Error ($SE$):** ${se_d:.2f}\\ \\mu\\text{{s}}$ ($df = {df_d}$, sample standard deviation $s_d = {sd_d:.2f}\\ \\mu\\text{{s}}$)",
-                f"- **One-Sided Non-Inferiority ($H_0: \\mu_d \\le -{eq_m:.2f}\\ \\mu\\text{{s}}$):** $t = {t_ni:.2f}$, exact Student's t $p = {p_ni:.2e} \\ll 0.0001$. Non-inferiority is certified.",
-                f"- **Two-Sided TOST Equivalence ($[-\\delta, +\\delta] = [-{eq_m:.2f}, +{eq_m:.2f}]\\ \\mu\\text{{s}}$):** Inconclusive strictly because ForgeTune significantly outperforms PyTorch 1T ($90\\%\\ \\text{{CI}} = [{ci90[0]:+.2f}, {ci90[1]:+.2f}]\\ \\mu\\text{{s}}$), placing the upper confidence bound above $+{eq_m:.2f}\\ \\mu\\text{{s}}$. The test fails equivalence due to substantial performance superiority, not high variance or performance inferiority.",
-                "- **Bootstrap 90% Confidence Intervals ($B=10,000$ resamples):**",
-                f"  - Mean Difference: $[{b_mean[0]:+.2f}\\ \\mu\\text{{s}},\\; {b_mean[1]:+.2f}\\ \\mu\\text{{s}}]$",
-                f"  - Median Difference: $[{b_med[0]:+.2f}\\ \\mu\\text{{s}},\\; {b_med[1]:+.2f}\\ \\mu\\text{{s}}]$",
-                ""
-            ])
+            md_lines.extend(["---", "", render_paired_markdown_section(pdata), ""])
         except Exception as ex:
             print(f"[-] Warning: Failed to append Section 4: {ex}")
 
@@ -459,5 +484,9 @@ def run_benchmarks():
         f.write("\n".join(md_lines))
     print(f"[+] Saved human-readable benchmark report to {md_path}")
 
+
 if __name__ == "__main__":
-    run_benchmarks()
+    parser = argparse.ArgumentParser(description="ForgeTune v2.0 Multi-Model Benchmark Suite")
+    parser.add_argument("--allow-dirty", action="store_true", help="Allow running with uncommitted source changes")
+    cli_args = parser.parse_args()
+    run_benchmarks(allow_dirty=cli_args.allow_dirty)
