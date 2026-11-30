@@ -23,8 +23,10 @@ import torch
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "python")))
 
-from forgetune import export_to_forgetune_ir, _forgetune_cpp as cpp, NativeRuntime
+from forgetune import export_to_forgetune_ir, _forgetune_cpp as cpp, NativeRuntime, compile_model
+from forgetune.native_compiler import NativeCompiler
 from examples.v2_dynamic_tinymlp import DynamicTinyMLP
+from examples.v2_small_cnn import SmallCNN
 
 def compute_stats(samples):
     s = sorted(samples)
@@ -125,7 +127,8 @@ def main():
     print(f"Stage 4 (Combined In-Proc):  median={comp_stats['median']:.3f} ms, mean={comp_stats['mean']:.3f} ms")
 
     # Stage 5: CLI subprocess compilation
-    cli_exe = os.path.abspath("bin/forgetune_engine.exe")
+    exe_name = "forgetune_engine.exe" if sys.platform == "win32" else "forgetune_engine"
+    cli_exe = os.path.abspath(os.path.join("bin", exe_name))
     os.makedirs("build/benchmarks", exist_ok=True)
     temp_json = os.path.abspath("build/benchmarks/canon.json")
     temp_cpp = os.path.abspath("build/benchmarks/canon_cli.cpp")
@@ -142,66 +145,83 @@ def main():
     cli_stats = compute_stats(cli_samples)
     print(f"Stage 5 (CLI Subprocess):    median={cli_stats['median']:.3f} ms, mean={cli_stats['mean']:.3f} ms")
 
-    # Stage 6: Toolchain native linking (zig c++)
-    zig_exe = os.path.abspath(".venv/Lib/site-packages/ziglang/zig.exe")
-    temp_dll = os.path.abspath("build/benchmarks/canon_compiled.dll")
-    link_cmd = [
-        zig_exe, "c++", "-target", "x86_64-windows-gnu", "-shared", "-o", temp_dll,
-        temp_cpp, "-I", "include", "-std=c++17", "-O2", "-w"
-    ]
+    # Stage 6: Toolchain native linking (cross-platform NativeCompiler)
+    lib_ext = ".dll" if sys.platform == "win32" else ".so"
+    nc = NativeCompiler()
+    temp_dll = os.path.abspath(f"build/benchmarks/canon_compiled{lib_ext}")
     toolchain_samples = []
     for _ in range(5):
         t0 = time.perf_counter()
-        subprocess.run(link_cmd, capture_output=True, check=True)
+        nc.compile_shared_library(temp_cpp, temp_dll, opt_level="-O2")
         t1 = time.perf_counter()
         toolchain_samples.append((t1 - t0) * 1000.0)
     toolchain_stats = compute_stats(toolchain_samples)
     print(f"Stage 6 (Toolchain Linking): median={toolchain_stats['median']:.3f} ms, mean={toolchain_stats['mean']:.3f} ms")
 
+    # Prepare self-contained artifacts for Stages 7 & 8
+    compiled_a = compile_model(
+        model_a,
+        (ex_a,),
+        output_dir="build/benchmarks/codegen_model_a",
+        autotune=False,
+        kernel_variant="naive_ijk",
+        dynamic_batch=True,
+        enable_fusion=False,
+    )
+    dll_a_path = compiled_a.manifest()["artifacts"]["shared_library"]
+    compiled_a.close()
+
+    model_c = SmallCNN().eval()
+    ex_c = torch.randn(2, 1, 8, 8)
+    compiled_c = compile_model(
+        model_c,
+        (ex_c,),
+        output_dir="build/benchmarks/codegen_model_c",
+        autotune=False,
+        kernel_variant="loop_ikj",
+        dynamic_batch=True,
+        enable_fusion=True,
+    )
+    dll_c_path = compiled_c.manifest()["artifacts"]["shared_library"]
+    compiled_c.close()
+
     # Stage 7: Library loading
-    # Use existing compiled library in repository to evaluate dynamic linking latency,
-    # noting that ad-hoc DLLs compiled in temp paths are intercepted by Windows Smart App Control.
-    existing_dll = os.path.abspath("build/artifacts/v2_dynamic_tinymlp/baseline_naive/kernel.dll")
     load_samples = []
-    if os.path.exists(existing_dll):
-        for _ in range(30):
-            t0 = time.perf_counter()
-            ctypes.CDLL(existing_dll)
-            t1 = time.perf_counter()
-            load_samples.append((t1 - t0) * 1000.0)
-    else:
-        raise RuntimeError(f"Cannot benchmark library loading: existing DLL not found at {existing_dll}. Build it first.")
+    for _ in range(30):
+        t0 = time.perf_counter()
+        ctypes.CDLL(dll_a_path)
+        t1 = time.perf_counter()
+        load_samples.append((t1 - t0) * 1000.0)
     load_stats = compute_stats(load_samples)
     print(f"Stage 7 (Library Loading):   median={load_stats['median']:.3f} ms, mean={load_stats['mean']:.3f} ms")
 
     # Stage 8: Model A B=64 vs Model C B=64 Warmed Inference Disambiguation
     print("\n--- Stage 8 Disambiguation: Model A vs Model C at B=64 ---")
-    runtime_a = NativeRuntime("build/artifacts/v2_dynamic_tinymlp/baseline_naive/kernel.dll", (-1, 16), (-1, 8))
-    x_a_64 = np.random.randn(64, 16).astype(np.float32)
-    # Warmup
-    for _ in range(20):
-        runtime_a.run(x_a_64)
-    model_a_inf_samples = []
-    for _ in range(100):
-        t0 = time.perf_counter()
-        runtime_a.run(x_a_64)
-        t1 = time.perf_counter()
-        model_a_inf_samples.append((t1 - t0) * 1e6)
-    m_a_stats = compute_stats(model_a_inf_samples)
-    print(f"Model A (Dynamic TinyMLP) B=64 Warmed E2E: median={m_a_stats['median']:.2f} us, mean={m_a_stats['mean']:.2f} us")
+    with NativeRuntime(dll_a_path, (-1, 16), (-1, 8)) as runtime_a:
+        x_a_64 = np.random.randn(64, 16).astype(np.float32)
+        for _ in range(20):
+            runtime_a.run(x_a_64)
+        model_a_inf_samples = []
+        for _ in range(100):
+            t0 = time.perf_counter()
+            runtime_a.run(x_a_64)
+            t1 = time.perf_counter()
+            model_a_inf_samples.append((t1 - t0) * 1e6)
+        m_a_stats = compute_stats(model_a_inf_samples)
+        print(f"Model A (Dynamic TinyMLP) B=64 Warmed E2E: median={m_a_stats['median']:.2f} us, mean={m_a_stats['mean']:.2f} us")
 
-    runtime_c = NativeRuntime("build/artifacts/v2_small_cnn/loop_ikj/kernel.dll", (-1, 1, 8, 8), (-1, 10))
-    x_c_64 = np.random.randn(64, 1, 8, 8).astype(np.float32)
-    for _ in range(10):
-        runtime_c.run(x_c_64)
-    model_c_inf_samples = []
-    for _ in range(50):
-        t0 = time.perf_counter()
-        runtime_c.run(x_c_64)
-        t1 = time.perf_counter()
-        model_c_inf_samples.append((t1 - t0) * 1e6)
-    m_c_stats = compute_stats(model_c_inf_samples)
-    print(f"Model C (Small CNN)       B=64 Warmed E2E: median={m_c_stats['median']:.2f} us, mean={m_c_stats['mean']:.2f} us")
+    with NativeRuntime(dll_c_path, (-1, 1, 8, 8), (-1, 10)) as runtime_c:
+        x_c_64 = np.random.randn(64, 1, 8, 8).astype(np.float32)
+        for _ in range(10):
+            runtime_c.run(x_c_64)
+        model_c_inf_samples = []
+        for _ in range(50):
+            t0 = time.perf_counter()
+            runtime_c.run(x_c_64)
+            t1 = time.perf_counter()
+            model_c_inf_samples.append((t1 - t0) * 1e6)
+        m_c_stats = compute_stats(model_c_inf_samples)
+        print(f"Model C (Small CNN)       B=64 Warmed E2E: median={m_c_stats['median']:.2f} us, mean={m_c_stats['mean']:.2f} us")
 
     # Record to JSON artifact
     out_record = {

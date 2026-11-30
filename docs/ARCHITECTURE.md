@@ -60,7 +60,7 @@ ForgeTune v2.0 is a specification-driven, correctness-verified, self-optimizing 
    - Implements source-of-truth IR representation with stable node IDs and dynamic tensor shapes.
    - Enforces strict verification: dynamic dimension only permitted at leading batch index (dim 0); weights and constants must be fully static; convolution attributes (stride, pad, dilation, groups) and spatial output shapes must be valid.
 
-3. **Pass Manager & Operator Fusion (`forgetune::PassManager`, `forgetune::fuse_conv2d_relu`)**:
+3. **Pass Manager & Operator Fusion (`forgetune::PassManager`, `forgetune::OperatorFusionPass`)**:
    - Preserves numerical and graph semantics.
    - `ConstantFolding`: Evaluates static subgraphs at compile time.
    - `AlgebraicSimplification`: Rewrites additive zeros, multiplication identities, and redundant activations.
@@ -76,7 +76,7 @@ ForgeTune v2.0 is a specification-driven, correctness-verified, self-optimizing 
 5. **Code Generator & Versioned C ABI (`forgetune::CodeGenerator`)**:
    - Emits clean, readable C++17 source code without third-party tensor libraries or framework runtimes.
    - Manages dynamic batch indexing: outer loops iterate over runtime batch size $B \in [1, B_{max}]$.
-   - Intermediate buffers are managed via `static thread_local AlignedArenaPool g_thread_arena_pool`. An RAII `ArenaLease` is acquired at function entry and released at exit, guaranteeing 64-byte alignment, re-entrancy safety across threads, and zero steady-state heap allocations after warm-up.
+   - Intermediate buffers are managed via `static thread_local AlignedArenaPool g_thread_arena_pool`. An RAII `Lease` is acquired at function entry and released at exit, guaranteeing 64-byte alignment, re-entrancy safety across threads, and zero steady-state heap allocations after warm-up.
    - Versioned C ABI specification (`include/forgetune/forgetune_abi.h`):
      - `forgetune_run_v2`: Canonical 5-argument dynamic batch entry point `(const float* inp, size_t inp_count, float* out, size_t out_count, int64_t batch_size)`.
      - `forgetune_run`: Exported inference entry point (aliased to 5 arguments for dynamic models, 4 arguments for static models).

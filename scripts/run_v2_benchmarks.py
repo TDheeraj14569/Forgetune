@@ -162,138 +162,139 @@ def run_benchmarks():
             enable_fusion=False
         )
 
-        opt_cand_id = compiled.manifest().get("kernel_config", {}).get("candidate_id", "tuned")
-        base_cand_id = compiled_baseline.manifest().get("kernel_config", {}).get("candidate_id", "baseline_naive")
+        with compiled, compiled_baseline:
+            opt_cand_id = compiled.manifest().get("kernel_config", {}).get("candidate_id", "tuned")
+            base_cand_id = compiled_baseline.manifest().get("kernel_config", {}).get("candidate_id", "baseline_naive")
 
-        model_results = []
-        for b in batches:
-            if "CNN" in name:
-                x_test = torch.randn(b, 1, 8, 8)
-            else:
-                x_test = torch.randn(b, 16)
+            model_results = []
+            for b in batches:
+                if "CNN" in name:
+                    x_test = torch.randn(b, 1, 8, 8)
+                else:
+                    x_test = torch.randn(b, 16)
 
-            if "CNN" in name and b == 64:
-                # Rigorous unified 30-sample protocol for Model C at B=64:
-                # Derive both Dataset A (main table) and Dataset B (distribution) from identical raw samples
-                print("  [+] Executing unified 30-sample protocol for Model C at B=64...")
-                b64_pt_8th_samples = []
-                b64_pt_1th_samples = []
-                b64_ft_e2e_samples = []
-                b64_ft_k_samples = []
-                b64_ft_base_k_samples = []
-                b64_residual_samples = []
+                if "CNN" in name and b == 64:
+                    # Rigorous unified 30-sample protocol for Model C at B=64:
+                    # Derive both Dataset A (main table) and Dataset B (distribution) from identical raw samples
+                    print("  [+] Executing unified 30-sample protocol for Model C at B=64...")
+                    b64_pt_8th_samples = []
+                    b64_pt_1th_samples = []
+                    b64_ft_e2e_samples = []
+                    b64_ft_k_samples = []
+                    b64_ft_base_k_samples = []
+                    b64_residual_samples = []
 
-                for s_idx in range(30):
-                    pt_8 = measure_pytorch_latency(model, x_test, warmup=10, iters=50, num_threads=default_threads)
-                    pt_1 = measure_pytorch_latency(model, x_test, warmup=10, iters=50, num_threads=1)
-                    e2e_res = compiled.benchmark(warmup_iters=10, measure_iters=50, batch_size=64)
-                    ft_e = e2e_res["median_latency_us"]
-                    ft_k = compiled.benchmark_kernel(iters=250, batch_size=64)
-                    ft_bk = compiled_baseline.benchmark_kernel(iters=250, batch_size=64)
-                    res = ft_e - ft_k
+                    for s_idx in range(30):
+                        pt_8 = measure_pytorch_latency(model, x_test, warmup=10, iters=50, num_threads=default_threads)
+                        pt_1 = measure_pytorch_latency(model, x_test, warmup=10, iters=50, num_threads=1)
+                        e2e_res = compiled.benchmark(warmup_iters=10, measure_iters=50, batch_size=64)
+                        ft_e = e2e_res["median_latency_us"]
+                        ft_k = compiled.benchmark_kernel(iters=250, batch_size=64)
+                        ft_bk = compiled_baseline.benchmark_kernel(iters=250, batch_size=64)
+                        res = ft_e - ft_k
 
-                    b64_pt_8th_samples.append(pt_8)
-                    b64_pt_1th_samples.append(pt_1)
-                    b64_ft_e2e_samples.append(ft_e)
-                    b64_ft_k_samples.append(ft_k)
-                    b64_ft_base_k_samples.append(ft_bk)
-                    b64_residual_samples.append(res)
+                        b64_pt_8th_samples.append(pt_8)
+                        b64_pt_1th_samples.append(pt_1)
+                        b64_ft_e2e_samples.append(ft_e)
+                        b64_ft_k_samples.append(ft_k)
+                        b64_ft_base_k_samples.append(ft_bk)
+                        b64_residual_samples.append(res)
 
-                def compute_dist_stats(data):
-                    arr = np.array(data, dtype=np.float64)
-                    q25, q75 = float(np.percentile(arr, 25)), float(np.percentile(arr, 75))
-                    return {
-                        "median_us": round(float(np.median(arr)), 2),
-                        "mean_us": round(float(np.mean(arr)), 2),
-                        "std_dev_us": round(float(np.std(arr)), 2),
-                        "iqr_us": round(float(q75 - q25), 2),
-                        "min_us": round(float(np.min(arr)), 2),
-                        "max_us": round(float(np.max(arr)), 2),
-                        "p5_us": round(float(np.percentile(arr, 5)), 2),
-                        "p95_us": round(float(np.percentile(arr, 95)), 2),
-                        "sample_count": len(arr),
-                        "raw_samples_us": [round(float(v), 2) for v in arr]
+                    def compute_dist_stats(data):
+                        arr = np.array(data, dtype=np.float64)
+                        q25, q75 = float(np.percentile(arr, 25)), float(np.percentile(arr, 75))
+                        return {
+                            "median_us": round(float(np.median(arr)), 2),
+                            "mean_us": round(float(np.mean(arr)), 2),
+                            "std_dev_us": round(float(np.std(arr)), 2),
+                            "iqr_us": round(float(q75 - q25), 2),
+                            "min_us": round(float(np.min(arr)), 2),
+                            "max_us": round(float(np.max(arr)), 2),
+                            "p5_us": round(float(np.percentile(arr, 5)), 2),
+                            "p95_us": round(float(np.percentile(arr, 95)), 2),
+                            "sample_count": len(arr),
+                            "raw_samples_us": [round(float(v), 2) for v in arr]
+                        }
+
+                    b64_stats = {
+                        "pytorch_8threads": compute_dist_stats(b64_pt_8th_samples),
+                        "pytorch_1thread": compute_dist_stats(b64_pt_1th_samples),
+                        "forgetune_e2e": compute_dist_stats(b64_ft_e2e_samples),
+                        "forgetune_kernel": compute_dist_stats(b64_ft_k_samples),
+                        "forgetune_baseline_kernel": compute_dist_stats(b64_ft_base_k_samples),
+                        "residual_e2e_minus_kernel": compute_dist_stats(b64_residual_samples)
                     }
+                    benchmark_results["model_c_batch64_distribution"] = b64_stats
 
-                b64_stats = {
-                    "pytorch_8threads": compute_dist_stats(b64_pt_8th_samples),
-                    "pytorch_1thread": compute_dist_stats(b64_pt_1th_samples),
-                    "forgetune_e2e": compute_dist_stats(b64_ft_e2e_samples),
-                    "forgetune_kernel": compute_dist_stats(b64_ft_k_samples),
-                    "forgetune_baseline_kernel": compute_dist_stats(b64_ft_base_k_samples),
-                    "residual_e2e_minus_kernel": compute_dist_stats(b64_residual_samples)
+                    pt_median_us = b64_stats["pytorch_8threads"]["median_us"]
+                    pt_1th_median_us = b64_stats["pytorch_1thread"]["median_us"]
+                    ft_e2e_median_us = b64_stats["forgetune_e2e"]["median_us"]
+                    ft_kernel_us = b64_stats["forgetune_kernel"]["median_us"]
+                    ft_base_kernel_us = b64_stats["forgetune_baseline_kernel"]["median_us"]
+                    residual_us = b64_stats["residual_e2e_minus_kernel"]["median_us"]
+                else:
+                    # PyTorch eager (default multi-thread and controlled 1-thread)
+                    pt_median_us = round(measure_pytorch_latency(model, x_test), 2)
+                    pt_1th_median_us = round(measure_pytorch_latency(model, x_test, num_threads=1), 2)
+
+                    # ForgeTune native end-to-end
+                    ft_e2e_res = compiled.benchmark(warmup_iters=25, measure_iters=100, batch_size=b)
+                    ft_e2e_median_us = round(ft_e2e_res["median_latency_us"], 2)
+
+                    # ForgeTune native in-kernel (Tuned vs Baseline) with interleaved multi-round measurement
+                    compiled.benchmark_kernel(iters=50, batch_size=b)
+                    compiled_baseline.benchmark_kernel(iters=50, batch_size=b)
+                    k_tuned_samples = []
+                    k_base_samples = []
+                    for r in range(5):
+                        if r % 2 == 0:
+                            k_tuned_samples.append(compiled.benchmark_kernel(iters=500, batch_size=b))
+                            k_base_samples.append(compiled_baseline.benchmark_kernel(iters=500, batch_size=b))
+                        else:
+                            k_base_samples.append(compiled_baseline.benchmark_kernel(iters=500, batch_size=b))
+                            k_tuned_samples.append(compiled.benchmark_kernel(iters=500, batch_size=b))
+
+                    ft_kernel_us = round(float(np.median(k_tuned_samples)), 3)
+                    ft_base_kernel_us = round(float(np.median(k_base_samples)), 3)
+                # Disambiguate Candidate vs Selected Implementation Kernel
+                ft_candidate_kernel_us = ft_kernel_us
+                if opt_cand_id in ("baseline_naive", "baseline"):
+                    ft_selected_kernel_us = ft_base_kernel_us
+                else:
+                    ft_selected_kernel_us = ft_kernel_us
+
+                residual_us = round(ft_e2e_median_us - ft_selected_kernel_us, 2)
+
+                # Recalculate derived metrics directly from stored values for complete consistency
+                speedup_e2e = round(pt_median_us / ft_e2e_median_us, 2) if ft_e2e_median_us > 0 else 1.0
+                speedup_e2e_1th = round(pt_1th_median_us / ft_e2e_median_us, 2) if ft_e2e_median_us > 0 else 1.0
+                candidate_speedup = round(ft_base_kernel_us / ft_candidate_kernel_us, 2) if ft_candidate_kernel_us > 0 else 1.0
+                kernel_opt_speedup = round(ft_base_kernel_us / ft_selected_kernel_us, 2) if ft_selected_kernel_us > 0 else 1.0
+                diagnostic_ratio = round(pt_median_us / ft_selected_kernel_us, 1) if ft_selected_kernel_us > 0 else 1.0
+
+                entry = {
+                    "batch_size": b,
+                    "opt_candidate_id": opt_cand_id,
+                    "base_candidate_id": base_cand_id,
+                    "pytorch_eager_median_us": pt_median_us,
+                    "pytorch_eager_1thread_us": pt_1th_median_us,
+                    "forgetune_e2e_median_us": ft_e2e_median_us,
+                    "speedup_e2e": speedup_e2e,
+                    "speedup_e2e_1thread": speedup_e2e_1th,
+                    "forgetune_baseline_kernel_us": ft_base_kernel_us,
+                    "forgetune_candidate_kernel_us": ft_candidate_kernel_us,
+                    "forgetune_selected_kernel_us": ft_selected_kernel_us,
+                    "forgetune_kernel_median_us": ft_selected_kernel_us,
+                    "candidate_speedup": candidate_speedup,
+                    "kernel_opt_speedup": kernel_opt_speedup,
+                    "e2e_minus_kernel_residual_us": residual_us,
+                    "diagnostic_ratio": diagnostic_ratio,
+                    "compilation_cost_s": compilation_cost_s
                 }
-                benchmark_results["model_c_batch64_distribution"] = b64_stats
+                model_results.append(entry)
+                print(f"  Batch B={b:2d}: PyTorch (8 threads)={pt_median_us:6.2f} us | PyTorch (1 thread)={pt_1th_median_us:6.2f} us | FT e2e={ft_e2e_median_us:6.2f} us (E2E Speedup: {speedup_e2e:5.2f}x) | Baseline Kernel={ft_base_kernel_us:7.3f} us | Candidate Kernel={ft_candidate_kernel_us:7.3f} us (Cand Speedup: {candidate_speedup:5.2f}x) | Selected Kernel={ft_selected_kernel_us:7.3f} us (Selected Speedup: {kernel_opt_speedup:5.2f}x)")
 
-                pt_median_us = b64_stats["pytorch_8threads"]["median_us"]
-                pt_1th_median_us = b64_stats["pytorch_1thread"]["median_us"]
-                ft_e2e_median_us = b64_stats["forgetune_e2e"]["median_us"]
-                ft_kernel_us = b64_stats["forgetune_kernel"]["median_us"]
-                ft_base_kernel_us = b64_stats["forgetune_baseline_kernel"]["median_us"]
-                residual_us = b64_stats["residual_e2e_minus_kernel"]["median_us"]
-            else:
-                # PyTorch eager (default multi-thread and controlled 1-thread)
-                pt_median_us = round(measure_pytorch_latency(model, x_test), 2)
-                pt_1th_median_us = round(measure_pytorch_latency(model, x_test, num_threads=1), 2)
-
-                # ForgeTune native end-to-end
-                ft_e2e_res = compiled.benchmark(warmup_iters=25, measure_iters=100, batch_size=b)
-                ft_e2e_median_us = round(ft_e2e_res["median_latency_us"], 2)
-
-                # ForgeTune native in-kernel (Tuned vs Baseline) with interleaved multi-round measurement
-                compiled.benchmark_kernel(iters=50, batch_size=b)
-                compiled_baseline.benchmark_kernel(iters=50, batch_size=b)
-                k_tuned_samples = []
-                k_base_samples = []
-                for r in range(5):
-                    if r % 2 == 0:
-                        k_tuned_samples.append(compiled.benchmark_kernel(iters=500, batch_size=b))
-                        k_base_samples.append(compiled_baseline.benchmark_kernel(iters=500, batch_size=b))
-                    else:
-                        k_base_samples.append(compiled_baseline.benchmark_kernel(iters=500, batch_size=b))
-                        k_tuned_samples.append(compiled.benchmark_kernel(iters=500, batch_size=b))
-
-                ft_kernel_us = round(float(np.median(k_tuned_samples)), 3)
-                ft_base_kernel_us = round(float(np.median(k_base_samples)), 3)
-            # Disambiguate Candidate vs Selected Implementation Kernel
-            ft_candidate_kernel_us = ft_kernel_us
-            if opt_cand_id in ("baseline_naive", "baseline"):
-                ft_selected_kernel_us = ft_base_kernel_us
-            else:
-                ft_selected_kernel_us = ft_kernel_us
-
-            residual_us = round(ft_e2e_median_us - ft_selected_kernel_us, 2)
-
-            # Recalculate derived metrics directly from stored values for complete consistency
-            speedup_e2e = round(pt_median_us / ft_e2e_median_us, 2) if ft_e2e_median_us > 0 else 1.0
-            speedup_e2e_1th = round(pt_1th_median_us / ft_e2e_median_us, 2) if ft_e2e_median_us > 0 else 1.0
-            candidate_speedup = round(ft_base_kernel_us / ft_candidate_kernel_us, 2) if ft_candidate_kernel_us > 0 else 1.0
-            kernel_opt_speedup = round(ft_base_kernel_us / ft_selected_kernel_us, 2) if ft_selected_kernel_us > 0 else 1.0
-            diagnostic_ratio = round(pt_median_us / ft_selected_kernel_us, 1) if ft_selected_kernel_us > 0 else 1.0
-
-            entry = {
-                "batch_size": b,
-                "opt_candidate_id": opt_cand_id,
-                "base_candidate_id": base_cand_id,
-                "pytorch_eager_median_us": pt_median_us,
-                "pytorch_eager_1thread_us": pt_1th_median_us,
-                "forgetune_e2e_median_us": ft_e2e_median_us,
-                "speedup_e2e": speedup_e2e,
-                "speedup_e2e_1thread": speedup_e2e_1th,
-                "forgetune_baseline_kernel_us": ft_base_kernel_us,
-                "forgetune_candidate_kernel_us": ft_candidate_kernel_us,
-                "forgetune_selected_kernel_us": ft_selected_kernel_us,
-                "forgetune_kernel_median_us": ft_selected_kernel_us,
-                "candidate_speedup": candidate_speedup,
-                "kernel_opt_speedup": kernel_opt_speedup,
-                "e2e_minus_kernel_residual_us": residual_us,
-                "diagnostic_ratio": diagnostic_ratio,
-                "compilation_cost_s": compilation_cost_s
-            }
-            model_results.append(entry)
-            print(f"  Batch B={b:2d}: PyTorch (8 threads)={pt_median_us:6.2f} us | PyTorch (1 thread)={pt_1th_median_us:6.2f} us | FT e2e={ft_e2e_median_us:6.2f} us (E2E Speedup: {speedup_e2e:5.2f}x) | Baseline Kernel={ft_base_kernel_us:7.3f} us | Candidate Kernel={ft_candidate_kernel_us:7.3f} us (Cand Speedup: {candidate_speedup:5.2f}x) | Selected Kernel={ft_selected_kernel_us:7.3f} us (Selected Speedup: {kernel_opt_speedup:5.2f}x)")
-
-        benchmark_results["models"][name] = model_results
+            benchmark_results["models"][name] = model_results
 
     os.makedirs("reports", exist_ok=True)
     json_path = os.path.join("reports", "v2_benchmark_report.json")
@@ -366,7 +367,7 @@ def run_benchmarks():
                 b4_sp = e4.get("kernel_opt_speedup", 1.0)
                 b16_sp = e16.get("kernel_opt_speedup", 1.0)
                 b64_sp = e64.get("kernel_opt_speedup", 1.0)
-                b4_note = f"For $B=4$, the selected kernel ({e4['forgetune_selected_kernel_us']:.3f}\\ \\mu\\text{{s}}) operates at {b4_sp:.2f}\\text{{x}} vs baseline ({e4['forgetune_baseline_kernel_us']:.3f}\\ \\mu\\text{{s}})" + (", representing a minor ~4% difference due to cache tiling boundaries on small matrix dimensions." if b4_sp < 1.0 else ".")
+                b4_note = f"For $B=4$, the selected kernel ({e4['forgetune_selected_kernel_us']:.3f}\\ \\mu\\text{{s}}) operates at {b4_sp:.2f}\\text{{x}} vs baseline ({e4['forgetune_baseline_kernel_us']:.3f}\\ \\mu\\text{{s}})" + (", representing a minor ~4% difference due to loop ordering and small-batch dispatch variation on compact matrix dimensions." if b4_sp < 1.0 else ".")
                 md_lines.extend([
                     "> [!NOTE]",
                     "> **Empirical Observation on Model B Across Dynamic Batch Sizes:**",

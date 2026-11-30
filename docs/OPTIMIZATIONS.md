@@ -22,12 +22,15 @@ ForgeTune incorporates a modular optimization pass framework managed by `PassMan
 
 ## 4. Pass D: Operator Fusion (`OperatorFusionPass`)
 
-- **Pattern:** `MATMUL(%X, %W) -> ADD(%M, %B) -> RELU(%A)`
-- **Legality Checks:**
-  1. `%M` (MATMUL) must have use count exactly equal to 1 (consumed only by `%A`), and `%M` must not be a graph output.
-  2. `%A` (ADD) must have use count exactly equal to 1 (consumed only by `%R`), and `%A` must not be a graph output.
-- **Transformation:**
-  - Replaces `%R` with `%F = FUSED_MATMUL_ADD_RELU(%X, %W, %B)`.
-  - Replaces all uses of `%R` with `%F`.
-  - Deletes intermediate nodes `%M`, `%A`, and `%R`.
-- **Benefit:** Eliminates materialization of intermediate matrix multiplication and addition memory buffers, maximizing L1 cache locality and eliminating store-load round trips.
+- **Pattern 1 (Conv2D + ReLU):** `CONV2D(%X, %W, [%B]) -> RELU(%C)`
+  - **Legality Checks:** `%C` (`CONV2D`) must have use count equal to 1 (consumed only by `%R`) and must not be a graph output.
+  - **Transformation:** Replaces `%R` with `%F = FUSED_CONV2D_RELU(%X, %W, [%B])` preserving `conv_attrs`, rewires consumers of `%R` to `%F`, and soft-deletes `%C` and `%R`.
+- **Pattern 2 (MatMul + Add + ReLU):** `MATMUL(%X, %W) -> ADD(%M, %B) -> RELU(%A)`
+  - **Legality Checks:**
+    1. `%M` (MATMUL) must have use count equal to 1 (consumed only by `%A`), and `%M` must not be a graph output.
+    2. `%A` (ADD) must have use count equal to 1 (consumed only by `%R`), and `%A` must not be a graph output.
+  - **Transformation:**
+    - Replaces `%R` with `%F = FUSED_MATMUL_ADD_RELU(%X, %W, %B)`.
+    - Replaces all uses of `%R` with `%F`.
+    - Deletes intermediate nodes `%M`, `%A`, and `%R`.
+- **Benefit:** Eliminates materialization of intermediate activation buffers, maximizing L1 cache locality and eliminating store-load round trips.

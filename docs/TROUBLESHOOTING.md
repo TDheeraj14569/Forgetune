@@ -28,7 +28,7 @@ Process crashes silently with exit code `3221225725` (`0xC00000FD`) when running
 Windows allocates a default thread stack of only 1 MB. Allocating large intermediate activation tensors on the stack (e.g. Small CNN feature maps at $B=128$ exceeding 900 KB) overflows the thread stack.
 
 ### Built-in Solution:
-ForgeTune v2.0 allocates all intermediate activation tensors inside a single heap-allocated `alignas(64) static thread_local std::vector<float> arena_storage`. It completely eliminates stack allocation risks while ensuring thread-safety and re-entrancy.
+ForgeTune v2.0 allocates all intermediate activation tensors inside a `static thread_local AlignedArenaPool g_thread_arena_pool` with RAII `Lease` management using 64-byte aligned heap buffers (`_aligned_malloc` on Windows, `posix_memalign` on POSIX). It completely eliminates stack allocation risks while ensuring thread-safety, re-entrancy, and zero steady-state allocations after warmup.
 
 ---
 

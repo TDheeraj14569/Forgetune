@@ -18,7 +18,9 @@ def compile_model(
     enable_fusion: bool = False,
     tile_sizes: Optional[Tuple[int, int, int]] = None,
     dynamic_batch: bool = False,
-    max_batch_size: int = 128
+    max_batch_size: int = 128,
+    max_workspace_bytes: int = 512 * 1024 * 1024,
+    tuning_batch_sizes: Optional[List[int]] = None
 ) -> CompiledModel:
 ```
 
@@ -33,7 +35,9 @@ def compile_model(
 - `enable_fusion` (`bool`): Whether to enable operator fusion passes.
 - `tile_sizes` (`Optional[Tuple[int, int, int]]`): Tile sizes `(tile_m, tile_n, tile_k)` for tiled variants.
 - `dynamic_batch` (`bool`): When `True`, generates dynamic batch kernel supporting $B \in [1, max\_batch\_size]$.
-- `max_batch_size` (`int`): Upper bound for dynamic batch dimension (default `128`).
+- `max_batch_size` (`int`): Upper bound for dynamic batch dimension (default `128`, max `1,000,000`).
+- `max_workspace_bytes` (`int`): Maximum allowed workspace memory (arena + Conv2D scratch) in bytes (default 512 MiB).
+- `tuning_batch_sizes` (`Optional[List[int]]`): Explicit batch sizes to profile during dynamic autotuning (defaults to memory-bounded batch profile).
 
 ### Returns:
 - `CompiledModel`: Executable wrapper holding native runtime handle, manifest, and C++ source.
@@ -67,6 +71,9 @@ Returns the model artifact manifest dictionary.
 #### `source_code() -> str`
 Returns the emitted standalone C++17 source code string.
 
+#### `close() -> None`
+Releases the underlying `NativeRuntime` shared library handle (also supported via context manager `with compile_model(...) as compiled:`).
+
 ---
 
 ## 3. Frontend Function: `export_to_forgetune_ir`
@@ -85,11 +92,11 @@ Exports a PyTorch model via ahead-of-time `torch.export.export` and converts it 
 
 ## 4. Class: `NativeRuntime`
 
-Low-level ctypes loader for compiled ForgeTune `.dll` binaries:
+Low-level ctypes loader for compiled ForgeTune shared library (`.dll` / `.so`) binaries:
 ```python
-runtime = NativeRuntime(dll_path, expected_input_shape, expected_output_shape)
-output = runtime.run(input_array)
+with NativeRuntime(lib_path, expected_input_shape, expected_output_shape) as runtime:
+    output = runtime.run(input_array)
 ```
 - Direct artifact loading with full security metadata preservation (no stream deletion, no temporary staging). Bounded retries strictly for transient file contention.
 - Supports versioned C ABI dispatch: `forgetune_run_v2` (explicit 64-bit dynamic batch ABI), `forgetune_run_v1` (compatibility entry point for static or inferred-batch execution), and legacy `forgetune_run`.
-- Validates shapes, bounds, dtypes, and null pointers before invocation.
+- Validates shapes, bounds, dtypes, and null pointers before invocation. Call `runtime.close()` or use `with` to unload handles promptly on Windows.

@@ -428,6 +428,8 @@ def main():
     total_floats = 0
     mismatched_words = 0
     total_diff_bits = 0
+    c1_model = None
+    c2_model = None
     try:
         from examples.v2_dynamic_tinymlp import DynamicTinyMLP
         from forgetune import compile_model
@@ -436,15 +438,15 @@ def main():
         m1 = DynamicTinyMLP().eval()
         ex1 = torch.randn(2, 16)
 
-        c1 = compile_model(m1, (ex1,), output_dir="build/artifacts/repro_1", autotune=False, dynamic_batch=True)
-        c2 = compile_model(m1, (ex1,), output_dir="build/artifacts/repro_2", autotune=False, dynamic_batch=True)
+        c1_model = compile_model(m1, (ex1,), output_dir="build/artifacts/repro_1", autotune=False, dynamic_batch=True)
+        c2_model = compile_model(m1, (ex1,), output_dir="build/artifacts/repro_2", autotune=False, dynamic_batch=True)
 
         # Compare 128 dynamic batch-64 invocations: 128 * 64 * 8 = 65,536 float32 values (2,097,152 bits)
         np.random.seed(12345)
         for _ in range(128):
             test_x = np.random.randn(64, 16).astype(np.float32)
-            out1 = c1.run(test_x)
-            out2 = c2.run(test_x)
+            out1 = c1_model.run(test_x)
+            out2 = c2_model.run(test_x)
             total_floats += out1.size
             u1 = out1.view(np.uint32)
             u2 = out2.view(np.uint32)
@@ -480,6 +482,13 @@ def main():
             "reason": str(e),
             "stdout": "",
         })
+    finally:
+        for mdl in (c1_model, c2_model):
+            if mdl is not None:
+                try:
+                    mdl.close()
+                except Exception:
+                    pass
     r1_pytest = next((r for r in round_results[1] if r["name"] == "R1: Run Full PyTest Suite"), None)
     c1 = extract_pytest_counts(r1_pytest["stdout"]) if (r1_pytest and r1_pytest.get("stdout")) else {"passed": 0, "failed": 0, "skipped": 0, "total": 0}
 
@@ -589,6 +598,7 @@ def main():
     if not detected_branch or detected_branch == "HEAD":
         detected_branch = os.environ.get("GITHUB_REF_NAME") or os.environ.get("GITHUB_HEAD_REF") or "UNKNOWN / NOT AVAILABLE"
 
+    skip_note = f" ({c1['skipped']} platform-specific skipped)" if c1.get("skipped", 0) > 0 else ""
     ver_md = [
         "# FORGETUNE V2.0 — FINAL THREE-ROUND VERIFICATION REPORT",
         "",
@@ -625,7 +635,7 @@ def main():
         "## 3. Backward Compatibility & Platform Code Integrity Statement",
         "",
         "All 119 original v1.0 and 97 v2.0 compiler graph, verifier, interpreter, memory planner, and codegen components are verified.",
-        f"Under direct, security-safe library loading without policy-bypass workarounds (no PowerShell `Unblock-File`, no NTFS alternate stream stripping), all {verified_py_count} Python tests, 13 native C++ tests ({total_verified_all} total), and {total_floats:,}-float bitwise reproducibility checks execute with 100% pass rate.",
+        f"Under direct, security-safe library loading without policy-bypass workarounds (no PowerShell `Unblock-File`, no NTFS alternate stream stripping), all {verified_py_count} executed Python tests{skip_note}, 13 native C++ tests ({total_verified_all} total executed), and {total_floats:,}-float bitwise reproducibility checks pass at 100%.",
         "The runtime reliably propagates explicit actionable diagnostics, preserving platform security policy while executing all compiled workload models cleanly within the project tree.",
         ""
     ]

@@ -1,6 +1,8 @@
 #include "forgetune/compiler.hpp"
+#include <cstdint>
 #include <iostream>
 #include <fstream>
+#include <limits>
 #include <sstream>
 
 using namespace forgetune;
@@ -120,8 +122,9 @@ int main(int argc, char** argv) {
                 } else if (arg == "--max-workspace-bytes" && i + 1 < argc) {
                     std::string val_str = argv[++i];
                     int64_t ws = 0;
-                    if (!parse_strict_positive_int(val_str, &ws) || ws <= 0) {
-                        std::cerr << "Error: invalid value for --max-workspace-bytes: '" << val_str << "' (expected positive integer)\n";
+                    if (!parse_strict_positive_int(val_str, &ws) || ws <= 0 ||
+                        static_cast<uint64_t>(ws) > std::numeric_limits<size_t>::max()) {
+                        std::cerr << "Error: invalid value for --max-workspace-bytes: '" << val_str << "' (expected positive integer within size_t range)\n";
                         return 1;
                     }
                     config.max_workspace_bytes = static_cast<size_t>(ws);
@@ -200,6 +203,11 @@ int main(int argc, char** argv) {
                     std::cerr << "Error: unrecognized option: '" << arg << "'\n";
                     return 1;
                 }
+            }
+
+            if (output_json.empty()) {
+                std::cerr << "Error: missing -o <opt_graph.json>\n";
+                return 1;
             }
 
             std::string json_content = read_file(input_json);

@@ -20,28 +20,45 @@ class NativeCompiler:
         self.compiler_type = self._detect_compiler_type(self.compiler_path)
 
     def _detect_compiler(self) -> str:
-        # Check 1: Zig C++ in virtual environment (guaranteed working C++17 on Windows)
+        # Check 1: Zig C++ package installed in the active Python environment (cross-platform)
+        try:
+            import ziglang
+            zig_bin = "zig.exe" if sys.platform == "win32" else "zig"
+            zig_mod_bin = os.path.join(os.path.dirname(os.path.abspath(ziglang.__file__)), zig_bin)
+            if os.path.isfile(zig_mod_bin):
+                return zig_mod_bin
+        except ImportError:
+            pass
+
         venv_dir = os.path.dirname(os.path.dirname(os.path.abspath(sys.executable)))
-        zig_pkg = os.path.join(venv_dir, "Lib", "site-packages", "ziglang", "zig.exe")
+        if sys.platform == "win32":
+            zig_pkg = os.path.join(venv_dir, "Lib", "site-packages", "ziglang", "zig.exe")
+        else:
+            py_ver = f"python{sys.version_info.major}.{sys.version_info.minor}"
+            zig_pkg = os.path.join(venv_dir, "lib", py_ver, "site-packages", "ziglang", "zig")
         if os.path.isfile(zig_pkg):
             return zig_pkg
 
-        # Check 2: clang++ in PATH
+        # Check 2: zig / clang++ / g++ / cl in PATH
+        zig_in_path = shutil.which("zig")
+        if zig_in_path:
+            return zig_in_path
+
+        # Check 3: clang++ in PATH
         clang_path = shutil.which("clang++")
         if clang_path:
             return clang_path
 
-        # Check 3: g++ in PATH
+        # Check 4: g++ in PATH
         gxx_path = shutil.which("g++")
         if gxx_path:
             return gxx_path
 
-        # Check 4: cl in PATH
+        # Check 5: cl in PATH
         cl_path = shutil.which("cl")
         if cl_path:
             return cl_path
 
-        # Fallback to zig in Lib
         return "zig"
 
     def _detect_compiler_type(self, path: str) -> str:

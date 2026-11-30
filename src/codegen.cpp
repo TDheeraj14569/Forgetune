@@ -350,7 +350,7 @@ void CodeGenerator::emit_fused_matmul_add_relu(std::ostringstream& oss, const st
 
     std::string b_expr = bias_is_2d ? "bias[i * " + std::to_string(N) + " + j]" : "bias[j]";
 
-    if (variant == MatMulVariant::FUSED_TILED) {
+    if (variant == MatMulVariant::FUSED_TILED || variant == MatMulVariant::TILED) {
         oss << "    for (int64_t idx = 0; idx < M * " << N << "; ++idx) C[idx] = 0.0f;\n\n"
             << "    constexpr int64_t TM = " << tile_m << ";\n"
             << "    constexpr int64_t TN = " << tile_n << ";\n"
@@ -636,9 +636,11 @@ void CodeGenerator::emit_kernel_functions(std::ostringstream& oss, const IRGraph
 
             switch (config_.matmul_variant) {
                 case MatMulVariant::LOOP_IKJ:
+                case MatMulVariant::FUSED_IKJ:
                     emit_matmul_ikj(oss, fname, K, N);
                     break;
                 case MatMulVariant::TILED:
+                case MatMulVariant::FUSED_TILED:
                     emit_matmul_tiled(oss, fname, K, N, config_.tile_m, config_.tile_n, config_.tile_k);
                     break;
                 case MatMulVariant::NAIVE_IJK:

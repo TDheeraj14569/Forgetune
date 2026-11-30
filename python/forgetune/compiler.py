@@ -304,7 +304,12 @@ def emit_cpp_source(
             raise ValueError(f"Unknown kernel variant: '{candidate.variant}'. Valid variants: {sorted(list(variant_map.keys()))}")
         cfg.matmul_variant = variant_map[candidate.variant]
         cfg.enable_fusion = bool(candidate.enable_fusion)
-        if candidate.tile_m is not None:
+        if candidate.tile_m is not None or candidate.tile_n is not None or candidate.tile_k is not None:
+            if None in (candidate.tile_m, candidate.tile_n, candidate.tile_k):
+                raise ValueError(
+                    f"Partial tile dimensions provided: tile_m={candidate.tile_m}, "
+                    f"tile_n={candidate.tile_n}, tile_k={candidate.tile_k}. Provide all three or none."
+                )
             cfg.tile_m = int(candidate.tile_m)
             cfg.tile_n = int(candidate.tile_n)
             cfg.tile_k = int(candidate.tile_k)
@@ -594,8 +599,12 @@ def compile_model(
         raise TypeError(f"compiler_opt_level must be a string, got {type(compiler_opt_level).__name__}")
 
     if tile_sizes is not None:
-        if not isinstance(tile_sizes, (tuple, list)) or len(tile_sizes) != 3 or any(type(t) is not int or t <= 0 for t in tile_sizes):
-            raise ValueError(f"tile_sizes must be a 3-tuple/list of positive integers, got {tile_sizes}")
+        if (
+            not isinstance(tile_sizes, (tuple, list))
+            or len(tile_sizes) != 3
+            or any(type(t) is not int or t <= 0 or t > 4096 for t in tile_sizes)
+        ):
+            raise ValueError(f"tile_sizes must be a 3-tuple/list of integers in [1, 4096], got {tile_sizes}")
 
     norm_opt = compiler_opt_level if compiler_opt_level.startswith("-") or compiler_opt_level.startswith("/") else f"-{compiler_opt_level}"
     valid_opts = {"-O0", "-O1", "-O2", "-O3", "-Os", "-Oz", "/Od", "/O1", "/O2", "/Ox"}
@@ -758,31 +767,34 @@ def compile_model(
             out_shape = tuple(ref_np.shape)
 
         runtime = NativeRuntime(final_dll_path, in_shape, out_shape)
-
-        # Create and save manifest
-        manifest_data = create_manifest(
-            model_name=model.__class__.__name__,
-            input_shapes=[list(in_shape)],
-            output_shape=list(out_shape),
-            kernel_config=selected_cand.to_dict(),
-            compiler_info=native_compiler.get_compiler_info(),
-            artifacts={
-                "cpp_source": final_cpp_path,
-                "shared_library": final_dll_path,
-                "dll_sha256": _compute_file_sha256(final_dll_path),
-                "cpp_sha256": _compute_file_sha256(final_cpp_path)
-            },
-            optimization_summary=opt_report
-        )
-        manifest_data["graph_hash"] = graph_hash
-        manifest_data["provenance_hash"] = cand_provenance_hash
-        manifest_data["compiler_fingerprint"] = _get_compiler_sources_fingerprint()
-        manifest_data["platform"] = sys.platform
-        manifest_data["latest_note"] = "Root manifest describes latest compilation. Per-artifact manifests are saved alongside candidate artifacts."
-        manifest_path = os.path.join(output_dir, "manifest.json")
-        prov_manifest_path = os.path.join(output_dir, f"manifest_{cand_provenance_hash}.json")
-        write_atomic_json(manifest_path, manifest_data)
-        write_atomic_json(prov_manifest_path, manifest_data)
+        try:
+            # Create and save manifest
+            manifest_data = create_manifest(
+                model_name=model.__class__.__name__,
+                input_shapes=[list(in_shape)],
+                output_shape=list(out_shape),
+                kernel_config=selected_cand.to_dict(),
+                compiler_info=native_compiler.get_compiler_info(),
+                artifacts={
+                    "cpp_source": final_cpp_path,
+                    "shared_library": final_dll_path,
+                    "dll_sha256": _compute_file_sha256(final_dll_path),
+                    "cpp_sha256": _compute_file_sha256(final_cpp_path)
+                },
+                optimization_summary=opt_report
+            )
+            manifest_data["graph_hash"] = graph_hash
+            manifest_data["provenance_hash"] = cand_provenance_hash
+            manifest_data["compiler_fingerprint"] = _get_compiler_sources_fingerprint()
+            manifest_data["platform"] = sys.platform
+            manifest_data["latest_note"] = "Root manifest describes latest compilation. Per-artifact manifests are saved alongside candidate artifacts."
+            manifest_path = os.path.join(output_dir, "manifest.json")
+            prov_manifest_path = os.path.join(output_dir, f"manifest_{cand_provenance_hash}.json")
+            write_atomic_json(manifest_path, manifest_data)
+            write_atomic_json(prov_manifest_path, manifest_data)
+        except Exception:
+            runtime.close()
+            raise
 
         return CompiledModel(runtime, manifest_data, cpp_source, opt_report)
     finally:

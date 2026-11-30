@@ -88,12 +88,17 @@ def export_to_forgetune_ir(
         if dynamic_batch and max_batch_size < 2:
             raise ValueError(f"Dynamic batch execution requires max_batch_size >= 2 (got max_batch_size={max_batch_size}). For static single-batch execution, set dynamic_batch=False.")
 
-        if dynamic_batch and len(example_inputs) > 0 and isinstance(example_inputs[0], torch.Tensor):
-            ex_batch = example_inputs[0].shape[0]
-            if ex_batch > max_batch_size:
+        if len(example_inputs) > 0 and isinstance(example_inputs[0], torch.Tensor):
+            if example_inputs[0].ndim not in (2, 4):
                 raise InvalidShapeError(
-                    f"Dynamic example input batch size {ex_batch} exceeds configured max_batch_size={max_batch_size}"
+                    f"ForgeTune v2 only supports rank-2 and rank-4 inputs, got shape {list(example_inputs[0].shape)}"
                 )
+            if dynamic_batch:
+                ex_batch = example_inputs[0].shape[0]
+                if ex_batch > max_batch_size:
+                    raise InvalidShapeError(
+                        f"Dynamic example input batch size {ex_batch} exceeds configured max_batch_size={max_batch_size}"
+                    )
 
         # Configure dynamic shapes if requested
         dynamic_shapes = None
@@ -238,6 +243,11 @@ def export_to_forgetune_ir(
     
                     # We need to transpose the weight data into canonical layout [K, N]
                     w_ir = target_graph.nodes[w_id]
+                    if w_ir.op != "CONST":
+                        raise UnsupportedOpError(
+                            "aten.linear",
+                            f"Linear weight must be a static CONST parameter/buffer, got op '{w_ir.op}'"
+                        )
                     orig_shape = w_ir.shape # [N, K]
                     if len(orig_shape) != 2:
                         raise InvalidShapeError(f"Linear weight must be rank-2, got {orig_shape}")
@@ -257,7 +267,14 @@ def export_to_forgetune_ir(
                         const_data=w_transposed.flatten().tolist()
                     )
                     target_graph.add_node(transposed_w_node)
-                    w_uses = sum(1 for n in graph_module.graph.nodes if any(arg == w_node or (isinstance(arg, (list, tuple)) and w_node in arg) for arg in n.args))
+                    w_uses = sum(
+                        1
+                        for n in graph_module.graph.nodes
+                        if any(
+                            arg == w_node or (isinstance(arg, (list, tuple)) and w_node in arg)
+                            for arg in (*n.args, *n.kwargs.values())
+                        )
+                    )
                     if w_uses <= 1:
                         w_ir.deleted = True
     
@@ -489,10 +506,16 @@ def export_to_forgetune_ir(
                     in_shape = target_graph.nodes[in_id].shape
                     start_dim = node.args[1] if len(node.args) > 1 else 0
                     end_dim = node.args[2] if len(node.args) > 2 else -1
+                    if type(start_dim) is not int or type(end_dim) is not int:
+                        raise InvalidShapeError(f"Invalid flatten dimensions start_dim={start_dim}, end_dim={end_dim}")
     
                     rank = len(in_shape)
                     norm_start = start_dim + rank if start_dim < 0 else start_dim
                     norm_end = end_dim + rank if end_dim < 0 else end_dim
+                    if norm_start < 0 or norm_start >= rank or norm_end < 0 or norm_end >= rank or norm_start > norm_end:
+                        raise InvalidShapeError(
+                            f"Invalid flatten dimension range start_dim={start_dim}, end_dim={end_dim} for shape {in_shape}"
+                        )
     
                     if norm_start == 0 and norm_end == rank - 1:
                         raise UnsupportedOpError(target_str, f"Flattening batch dimension (start_dim={start_dim}, end_dim={end_dim}) is not supported in ForgeTune v2.0")
@@ -558,8 +581,14 @@ def export_to_forgetune_ir(
                             else:
                                 raise InvalidShapeError(f"Invalid non-positive dimension in target shape: {d}")
                         else:
-                            # Symbolic batch dimension
-                            resolved_target.append(in_shape[0])
+                            if idx == 0:
+                                # Symbolic batch dimension
+                                resolved_target.append(in_shape[0])
+                            else:
+                                raise UnsupportedOpError(
+                                    target_str,
+                                    f"Symbolic non-batch dimension '{d}' at index {idx} in reshape target {t_list} is not supported in ForgeTune v2.0"
+                                )
     
                     if neg_idx != -1:
                         if in_shape[0] == -1:

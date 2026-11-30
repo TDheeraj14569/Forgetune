@@ -15,6 +15,8 @@ This document provides mathematical definitions, broadcasting rules, and impleme
   - `naive_ijk`: Canonical 3-nested loop order ($i \to j \to k$).
   - `loop_ikj`: Cache-friendly loop order ($i \to k \to j$) with contiguous memory writes.
   - `tiled`: 2D/3D cache-blocked matrix multiplication with tile sizes $T_m, T_n, T_k \in \{8, 16\}$.
+  - `fused_ikj`: Fused `MATMUL + ADD + RELU` using $i \to k \to j$ accumulation with optional bias initialization and inline ReLU.
+  - `fused_tiled`: Fused `MATMUL + ADD + RELU` using tiled $T_m, T_n, T_k$ blocking followed by fused bias addition and ReLU.
 - **Dynamic Batching:** Loop bound for dimension $i$ dynamically evaluates up to runtime batch $B$.
 
 ---
@@ -101,3 +103,10 @@ This document provides mathematical definitions, broadcasting rules, and impleme
 
 - **Semantics:** Evaluates direct 2D convolution and applies $\max(0.0f, x)$ in-register before writing to memory.
 - **Memory Optimization:** Eliminates intermediate convolution activation tensor memory allocation and round-trip cache transfers.
+
+---
+
+## 10. Fused MatMul + Bias + ReLU (`FUSED_MATMUL_ADD_RELU`)
+
+- **Semantics:** Evaluates $C = \max(0.0f, A \cdot W + B)$ in a single fused kernel (NaN inputs propagate cleanly under `(std::isnan(v) || v > 0.0f) ? v : 0.0f`).
+- **Kernel Support:** Emits `fused_ikj` / `fused_tiled` / `naive` fused loop nests and accepts both 1D `[N]` and broadcast 2D `[1, N]` or `[M, N]` bias tensors.

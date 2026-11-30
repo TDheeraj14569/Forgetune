@@ -3,6 +3,7 @@ Clean rebuild script for ForgeTune.
 Removes only project-generated build artifacts and runs clean rebuild.
 """
 
+import glob
 import os
 import sys
 import shutil
@@ -31,23 +32,26 @@ def clean_build():
             except Exception as e:
                 print(f"Warning: could not completely remove {d}: {e}")
 
-    pyd_file = os.path.join(root_dir, "python", "forgetune", "_forgetune_cpp.pyd")
-    if os.path.exists(pyd_file):
-        print(f"Removing build artifact: {pyd_file}")
-        try:
-            os.remove(pyd_file)
-        except Exception as e:
-            print(f"Warning: could not remove {pyd_file}: {e}")
+    ext_patterns = [
+        os.path.join(root_dir, "python", "forgetune", "_forgetune_cpp*.pyd"),
+        os.path.join(root_dir, "python", "forgetune", "_forgetune_cpp*.so"),
+    ]
+    for pattern in ext_patterns:
+        for ext_file in glob.glob(pattern):
+            print(f"Removing build artifact: {ext_file}")
+            try:
+                os.remove(ext_file)
+            except Exception as e:
+                print(f"Warning: could not remove {ext_file}: {e}")
 
     # Recreate build and bin directories
     os.makedirs(os.path.join(root_dir, "build"), exist_ok=True)
     os.makedirs(os.path.join(root_dir, "bin"), exist_ok=True)
 
     print("Clean build directory initialized successfully.")
-    print("Now invoking verification runner scripts/verify_all.py...")
+    print("Now invoking verification runner scripts/v2_verify_all.py...")
 
-    python_exe = os.path.join(root_dir, ".venv", "Scripts", "python.exe")
-    res = subprocess.run([python_exe, "scripts/verify_all.py"])
+    res = subprocess.run([sys.executable, "scripts/v2_verify_all.py", "--mode=full", "--skip-benchmarks"])
     sys.exit(res.returncode)
 
 if __name__ == "__main__":

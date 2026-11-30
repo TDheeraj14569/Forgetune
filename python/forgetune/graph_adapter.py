@@ -235,6 +235,8 @@ class Graph:
 
             if not isinstance(node.shape, list):
                 raise InvalidShapeError(f"Node {nid} shape must be a list, got {type(node.shape).__name__}")
+            if len(node.shape) == 0:
+                raise InvalidShapeError(f"Node {nid} has empty / scalar shape []; tensors must have rank >= 1")
             for idx, dim in enumerate(node.shape):
                 if type(dim) is bool or type(dim) is not int or dim < -1 or dim == 0:
                     raise InvalidShapeError(f"Node {nid} has invalid shape dimension {dim}")
@@ -253,17 +255,6 @@ class Graph:
 
             if op_upper not in CANONICAL_OPS:
                 raise UnsupportedOpError(f"Node {nid} has unsupported operator: '{node.op}'")
-
-            if not isinstance(node.shape, list):
-                raise InvalidShapeError(f"Node {nid} shape must be a list, got {type(node.shape).__name__}")
-            for idx, dim in enumerate(node.shape):
-                if type(dim) is bool or type(dim) is not int or dim < -1 or dim == 0:
-                    raise InvalidShapeError(f"Node {nid} has invalid shape dimension {dim}")
-                if dim == -1 and idx != 0:
-                    raise InvalidShapeError(f"Node {nid} has dynamic dimension -1 at non-leading index {idx}")
-
-            if not isinstance(node.inputs, list):
-                raise InvalidGraphError(f"Node {nid} inputs must be a list, got {type(node.inputs).__name__}")
 
             min_a, max_a = EXPECTED_ARITIES[op_upper]
             if not (min_a <= len(node.inputs) <= max_a):
@@ -482,6 +473,8 @@ class Graph:
             shape = nd.get("shape", [])
             if not isinstance(shape, list):
                 raise InvalidShapeError(f"Node shape must be a list, got {type(shape).__name__}")
+            if len(shape) == 0:
+                raise InvalidShapeError(f"Node {nid} has empty / scalar shape []; tensors must have rank >= 1")
             for dim_idx, s in enumerate(shape):
                 if type(s) is not int:
                     raise InvalidShapeError(f"Node shape dimensions must be ints, got {s} ({type(s).__name__})")
@@ -698,12 +691,27 @@ class Graph:
                 dh = attrs.get("dilation_h", 1)
                 dw = attrs.get("dilation_w", 1)
 
+                if x.ndim != 4:
+                    raise InvalidShapeError(f"CONV2D activation input must be rank-4 [B, C, H, W], got shape {x.shape}")
+                if w.ndim != 4:
+                    raise InvalidShapeError(f"CONV2D weight must be rank-4 [C_out, C_in, Kh, Kw], got shape {w.shape}")
+                if any(type(v) is not int or isinstance(v, bool) for v in (sh, sw, ph, pw, dh, dw)):
+                    raise InvalidGraphError(f"CONV2D attributes must be integers, got {attrs}")
+                if sh <= 0 or sw <= 0 or dh <= 0 or dw <= 0 or ph < 0 or pw < 0:
+                    raise InvalidGraphError(f"CONV2D requires positive strides/dilations and non-negative pads, got {attrs}")
+
                 B, C_in, H_in, W_in = x.shape
                 C_out, W_Cin, Kh, Kw = w.shape
+                if C_in != W_Cin:
+                    raise InvalidShapeError(f"CONV2D input channel mismatch: input has {C_in}, weight expects {W_Cin}")
                 eff_kh = dh * (Kh - 1) + 1
                 eff_kw = dw * (Kw - 1) + 1
                 H_out = (H_in + 2 * ph - eff_kh) // sh + 1
                 W_out = (W_in + 2 * pw - eff_kw) // sw + 1
+                if H_out <= 0 or W_out <= 0:
+                    raise InvalidShapeError(f"CONV2D produced non-positive output spatial dimensions ({H_out}, {W_out})")
+                if bias is not None and bias.shape != (C_out,):
+                    raise InvalidShapeError(f"CONV2D bias shape mismatch: expected ({C_out},), got {bias.shape}")
 
                 if ph > 0 or pw > 0:
                     x_padded = np.pad(x, ((0, 0), (0, 0), (ph, ph), (pw, pw)), mode='constant')

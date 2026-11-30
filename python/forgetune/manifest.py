@@ -18,12 +18,21 @@ def write_atomic_json(filepath: str, data: Dict[str, Any]) -> None:
     target_dir = os.path.dirname(os.path.abspath(filepath))
     os.makedirs(target_dir, exist_ok=True)
 
-    with tempfile.NamedTemporaryFile("w", dir=target_dir, delete=False, suffix=".tmp", encoding="utf-8") as tf:
-        json.dump(data, tf, indent=2)
-        temp_name = tf.name
+    temp_name = None
+    try:
+        with tempfile.NamedTemporaryFile("w", dir=target_dir, delete=False, suffix=".tmp", encoding="utf-8") as tf:
+            temp_name = tf.name
+            json.dump(data, tf, indent=2)
 
-    # Atomic replace
-    os.replace(temp_name, filepath)
+        # Atomic replace
+        os.replace(temp_name, filepath)
+        temp_name = None
+    finally:
+        if temp_name is not None and os.path.exists(temp_name):
+            try:
+                os.remove(temp_name)
+            except OSError:
+                pass
 
 def read_manifest(filepath: str) -> Dict[str, Any]:
     """
@@ -34,6 +43,9 @@ def read_manifest(filepath: str) -> Dict[str, Any]:
 
     with open(filepath, "r", encoding="utf-8") as f:
         data = json.load(f)
+
+    if not isinstance(data, dict):
+        raise ValueError(f"Invalid manifest format in '{filepath}': expected JSON object, got {type(data).__name__}")
 
     if data.get("schema_version") != MANIFEST_SCHEMA_VERSION:
         raise ValueError(

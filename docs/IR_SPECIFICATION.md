@@ -34,7 +34,7 @@ ForgeTune v2.0 supports single-precision IEEE-754 floating-point:
   1. Equal shapes: `A[B, ...] + B[B, ...] -> C[B, ...]`
   2. Rank-1 bias over rank-2 last dimension: `A[B, N] + B[N] -> C[B, N]`
   3. Rank-2 broadcast row: `A[B, N] + B[1, N] -> C[B, N]`
-  4. Rank-1 channel bias over rank-4 activation: `A[B, C, H, W] + B[C] -> C[B, C, H, W]`
+  4. Rank-4 channel broadcast: `A[B, C, H, W] + B[C]`, `B[C, 1, 1]`, or `B[1, C, 1, 1]` -> `C[B, C, H, W]`
 
 ### 2.5 MUL
 - **Arity:** 2 inputs: `A`, `B`
@@ -43,7 +43,7 @@ ForgeTune v2.0 supports single-precision IEEE-754 floating-point:
   1. Equal shapes: `A[B, ...] * B[B, ...] -> C[B, ...]`
   2. Rank-1 vector over rank-2 last dimension: `A[B, N] * B[N] -> C[B, N]`
   3. Rank-2 broadcast row: `A[B, N] * B[1, N] -> C[B, N]`
-  4. Rank-1 channel vector over rank-4 activation: `A[B, C, H, W] * B[C] -> C[B, C, H, W]`
+  4. Rank-4 channel broadcast: `A[B, C, H, W] * B[C]`, `B[C, 1, 1]`, or `B[1, C, 1, 1]` -> `C[B, C, H, W]`
 
 ### 2.6 RELU
 - **Arity:** 1 input: `A`
@@ -52,7 +52,7 @@ ForgeTune v2.0 supports single-precision IEEE-754 floating-point:
 
 ### 2.7 SIGMOID
 - **Arity:** 1 input: `A`
-- **Semantics:** Numerically stable sigmoid: `C = 1.0 / (1.0 + exp(-A))` with saturation clamping ($A < -88.0 \implies 0.0$, $A > 88.0 \implies 1.0$).
+- **Semantics:** Direct IEEE-754 float32 sigmoid: `C = 1.0f / (1.0f + std::exp(-A))` (IEEE-754 exponential overflow yields `0.0f` for $A \ll -88$; underflow yields `1.0f` for $A \gg 88$; NaN propagates).
 - **Contract:** Output shape equals input shape.
 
 ### 2.8 TANH

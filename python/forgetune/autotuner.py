@@ -45,8 +45,16 @@ class KernelCandidate:
         self.enable_fusion = enable_fusion
         self.opt_level = opt_level
         if variant in ("tiled", "fused_tiled"):
-            if tile_sizes is not None and tile_m is None and isinstance(tile_sizes, (list, tuple)) and len(tile_sizes) == 3:
+            if tile_sizes is not None and tile_m is None:
+                if not isinstance(tile_sizes, (list, tuple)) or len(tile_sizes) != 3:
+                    raise ValueError(f"tile_sizes must be a 3-tuple/list, got {tile_sizes}")
                 tile_m, tile_n, tile_k = tile_sizes
+            provided = [tile_m is not None, tile_n is not None, tile_k is not None]
+            if any(provided) and not all(provided):
+                raise ValueError(
+                    f"Partial tile dimensions provided for variant '{variant}': "
+                    f"tile_m={tile_m}, tile_n={tile_n}, tile_k={tile_k}. Provide all three or none."
+                )
             self.tile_m = tile_m
             self.tile_n = tile_n
             self.tile_k = tile_k
@@ -184,25 +192,20 @@ class Autotuner:
             raise AutotuningError("Cannot select candidate from empty verified candidate list.")
 
         baseline_entry = next((cr for cr in verified_candidates if cr[0].candidate_id == "baseline_naive"), None)
-        baseline_cand = baseline_entry[0] if baseline_entry else verified_candidates[0][0]
-        base_median = (
-            baseline_entry[2]["benchmark"]["median_latency_us"]
-            if (baseline_entry and baseline_entry[2].get("benchmark"))
-            else (verified_candidates[0][2].get("benchmark", {}).get("median_latency_us", 0.0))
-        )
-        base_kernel = baseline_entry[2].get("in_kernel_latency_us") if baseline_entry else None
-        base_iqr = (
-            baseline_entry[2]["benchmark"]["iqr_us"]
-            if (baseline_entry and baseline_entry[2].get("benchmark"))
-            else 1.0
-        )
+        ref_entry = baseline_entry if baseline_entry else verified_candidates[0]
+        baseline_cand = ref_entry[0]
+        base_bench = ref_entry[2].get("benchmark") or {}
+        base_median = base_bench.get("median_latency_us", 0.0)
+        base_kernel = ref_entry[2].get("in_kernel_latency_us")
+        base_iqr = base_bench.get("iqr_us", 1.0)
 
         best_candidate = baseline_cand
         best_latency = base_median
         selection_rationale = "Baseline candidate retained"
 
         candidates_with_kernel = [
-            c for c in verified_candidates if c[2].get("in_kernel_latency_us") is not None
+            c for c in verified_candidates
+            if c[2].get("in_kernel_latency_us") is not None and c[2]["in_kernel_latency_us"] > 0
         ]
 
         if candidates_with_kernel and base_kernel and base_kernel > 0:
@@ -281,7 +284,7 @@ class Autotuner:
                 else base_median
             )
             e2e_diff = base_median - fastest_e2e_lat
-            if base_median > 0 and (base_median / fastest_e2e_lat) >= 1.05 and e2e_diff > max(2.0, base_iqr):
+            if base_median > 0 and fastest_e2e_lat > 0 and (base_median / fastest_e2e_lat) >= 1.05 and e2e_diff > max(2.0, base_iqr):
                 best_candidate = fastest_e2e_cand
                 best_latency = fastest_e2e_lat
                 selection_rationale = f"Significant end-to-end latency reduction ({e2e_diff:.2f} us delta exceeds noise window)"
@@ -326,13 +329,31 @@ class Autotuner:
             if type(max_workspace_bytes) is not int or isinstance(max_workspace_bytes, bool) or max_workspace_bytes <= 0:
                 raise TypeError(f"max_workspace_bytes must be a strictly positive non-boolean integer, got {max_workspace_bytes} ({type(max_workspace_bytes).__name__})")
 
+        is_dyn = graph.has_dynamic_batch()
+        max_b = getattr(graph, "max_batch_size", 128)
+        if max_b <= 0:
+            max_b = 128
+
+        validated_tuning_batches = None
+        if tuning_batch_sizes is not None:
+            if not isinstance(tuning_batch_sizes, (list, tuple)) or not tuning_batch_sizes:
+                raise ValueError("tuning_batch_sizes must be a non-empty list of positive integers")
+            validated_batches = []
+            for b in tuning_batch_sizes:
+                if type(b) is bool or type(b) is not int or b <= 0:
+                    raise ValueError(f"Invalid tuning batch size: {b}")
+                if b > max_b:
+                    raise ValueError(f"tuning batch size {b} exceeds max_batch_size {max_b}")
+                validated_batches.append(b)
+            validated_tuning_batches = sorted(set(validated_batches))
+
         os.makedirs(artifacts_dir, exist_ok=True)
         graph_json = graph.to_json()
         input_shape = tuple(example_input.shape)
         output_shape = tuple(reference_output.shape)
 
         cache_key = self._compute_cache_key(
-            graph_json, input_shape, max_budget=max_budget, force_fusion=force_fusion, enable_fusion=enable_fusion, max_workspace_bytes=max_workspace_bytes, tuning_batch_sizes=tuning_batch_sizes
+            graph_json, input_shape, max_budget=max_budget, force_fusion=force_fusion, enable_fusion=enable_fusion, max_workspace_bytes=max_workspace_bytes, tuning_batch_sizes=validated_tuning_batches
         )
         cache_file = os.path.join(self.cache_dir, f"{cache_key}.json")
 
@@ -381,24 +402,11 @@ class Autotuner:
 
         # Create validation test inputs across representative memory-bounded batch sizes
         from .compiler import get_bounded_test_batches
-        is_dyn = graph.has_dynamic_batch()
-        max_b = getattr(graph, "max_batch_size", 128)
-        if max_b <= 0:
-            max_b = 128
 
         b_example = input_shape[0] if len(input_shape) > 0 and input_shape[0] > 0 else 1
         if is_dyn:
-            if tuning_batch_sizes is not None:
-                if not isinstance(tuning_batch_sizes, (list, tuple)) or not tuning_batch_sizes:
-                    raise ValueError("tuning_batch_sizes must be a non-empty list of positive integers")
-                validated_batches = []
-                for b in tuning_batch_sizes:
-                    if type(b) is bool or type(b) is not int or b <= 0:
-                        raise ValueError(f"Invalid tuning batch size: {b}")
-                    if b > max_b:
-                        raise ValueError(f"tuning batch size {b} exceeds max_batch_size {max_b}")
-                    validated_batches.append(b)
-                test_batches = sorted(set(validated_batches))
+            if validated_tuning_batches is not None:
+                test_batches = validated_tuning_batches
             else:
                 in_node_id = graph.inputs[0] if len(graph.inputs) > 0 else None
                 if in_node_id is not None and in_node_id in graph.nodes:
@@ -437,9 +445,10 @@ class Autotuner:
 
             cand_dir = os.path.join(artifacts_dir, cand.candidate_id)
             os.makedirs(cand_dir, exist_ok=True)
+            lib_ext = ".dll" if sys.platform == "win32" else ".so"
             cand_json = os.path.join(cand_dir, "graph.json")
             cand_cpp = os.path.join(cand_dir, "kernel.cpp")
-            cand_dll = os.path.join(cand_dir, "kernel.dll")
+            cand_dll = os.path.join(cand_dir, f"kernel{lib_ext}")
 
             with open(cand_json, "w", encoding="utf-8") as f:
                 f.write(graph_json)
@@ -531,6 +540,7 @@ class Autotuner:
                 continue
 
             # 3. Correctness Gate
+            runtime = None
             try:
                 is_dyn = graph.has_dynamic_batch()
                 rt_in_shape = tuple(-1 if (is_dyn and i == 0) else s for i, s in enumerate(input_shape))
@@ -588,6 +598,11 @@ class Autotuner:
                 candidate_results.append(res_entry)
                 verified_candidates.append((cand, runtime, res_entry))
             except Exception as e:
+                if runtime is not None:
+                    try:
+                        runtime.close()
+                    except Exception:
+                        pass
                 res_entry["status"] = "correctness_failed"
                 res_entry["rejection_reason"] = str(e)
                 candidate_results.append(res_entry)
@@ -596,123 +611,120 @@ class Autotuner:
         if not verified_candidates:
             raise AutotuningError("Autotuner failed: no candidate passed compilation and correctness gate.")
 
-        # Phase 2: Interleaved Multi-Round Benchmarking Across All Verified Candidates
-        # 1. Warm-up all passing candidates equally to eliminate initial-candidate bias
-        for _, rt, _ in verified_candidates:
-            for _ in range(25):
-                rt.run(example_input)
+        try:
+            # Phase 2: Interleaved Multi-Round Benchmarking Across All Verified Candidates
+            # 1. Warm-up all passing candidates equally to eliminate initial-candidate bias
+            for _, rt, _ in verified_candidates:
+                for _ in range(25):
+                    rt.run(example_input)
 
-        # 2. Pure in-kernel isolated execution timing (3 interleaved rounds inside C++ via steady_clock)
-        is_dyn = graph.has_dynamic_batch()
-        if is_dyn:
-            in_node_id = graph.inputs[0] if len(graph.inputs) > 0 else None
-            if in_node_id is not None and in_node_id in graph.nodes:
-                symbolic_shape = tuple(graph.nodes[in_node_id].shape)
-            else:
-                symbolic_shape = (-1, *input_shape[1:])
-            eval_batches = get_bounded_test_batches(symbolic_shape, max_b, example_batch=b_example)
-            k_iters = 2000
-        else:
-            eval_batches = [b_example]
-            k_iters = 10000
+            # 2. Pure in-kernel isolated execution timing (3 interleaved rounds inside C++ via steady_clock)
+            eval_batches = test_batches
+            k_iters = 2000 if is_dyn else 10000
 
-        k_samples = {cand.candidate_id: [] for cand, _, _ in verified_candidates}
-        per_batch_latencies = {cand.candidate_id: {b: [] for b in eval_batches} for cand, _, _ in verified_candidates}
-        round_exec_orders = []
+            k_samples = {cand.candidate_id: [] for cand, _, _ in verified_candidates}
+            per_batch_latencies = {cand.candidate_id: {b: [] for b in eval_batches} for cand, _, _ in verified_candidates}
+            round_exec_orders = []
 
-        for round_idx in range(3):
-            # Eliminate sequence bias by pseudo-randomizing candidate execution order per round
-            round_rng = np.random.default_rng(2000 + round_idx)
-            round_order = list(verified_candidates)
-            round_rng.shuffle(round_order)
-            round_exec_orders.append([c[0].candidate_id for c in round_order])
+            for round_idx in range(3):
+                # Eliminate sequence bias by pseudo-randomizing candidate execution order per round
+                round_rng = np.random.default_rng(2000 + round_idx)
+                round_order = list(verified_candidates)
+                round_rng.shuffle(round_order)
+                round_exec_orders.append([c[0].candidate_id for c in round_order])
 
-            for cand, rt, res_entry in round_order:
+                for cand, rt, res_entry in round_order:
+                    try:
+                        total_k_lat = 0.0
+                        valid_round = True
+                        for b in eval_batches:
+                            eval_inp = np.ascontiguousarray(np.tile(example_input[:1], (b, *([1] * (example_input.ndim - 1)))))
+                            lat = rt.benchmark_kernel(eval_inp, iters=k_iters)
+                            del eval_inp
+                            if lat <= 0:
+                                valid_round = False
+                                break
+                            per_batch_latencies[cand.candidate_id][b].append(lat)
+                            total_k_lat += lat
+                        if valid_round and total_k_lat > 0:
+                            # Workload profile: average kernel latency across tested batch sizes
+                            k_samples[cand.candidate_id].append(total_k_lat / len(eval_batches))
+                        else:
+                            if not res_entry.get("benchmark_warning"):
+                                res_entry["benchmark_warning"] = "Non-positive kernel latency measured"
+                    except Exception as e:
+                        res_entry["benchmark_warning"] = str(e)
+
+            for cand, rt, res_entry in verified_candidates:
+                samples = k_samples.get(cand.candidate_id, [])
+                res_entry["per_batch_kernel_latencies_us"] = {
+                    str(b): float(np.median(per_batch_latencies[cand.candidate_id][b]))
+                    for b in eval_batches if per_batch_latencies[cand.candidate_id][b]
+                }
+                if len(samples) == 3:
+                    res_entry["in_kernel_latency_us"] = float(np.median(samples))
+                else:
+                    res_entry["in_kernel_latency_us"] = None
+                    if not res_entry.get("benchmark_warning"):
+                        res_entry["benchmark_warning"] = f"Incomplete benchmark rounds: {len(samples)}/3 succeeded"
+
+            # 3. Interleaved end-to-end Python invocation measurements
+            NUM_ROUNDS = 5
+            ITERS_PER_ROUND = 20
+            e2e_samples = {cand.candidate_id: [] for cand, _, _ in verified_candidates}
+            for round_idx in range(NUM_ROUNDS):
+                round_rng = np.random.default_rng(3000 + round_idx)
+                round_order = list(verified_candidates)
+                round_rng.shuffle(round_order)
+                round_exec_orders.append([c[0].candidate_id for c in round_order])
+                for cand, rt, _ in round_order:
+                    bm = benchmark_function(lambda: rt.run(example_input), warmup_iters=5, measure_iters=ITERS_PER_ROUND)
+                    e2e_samples[cand.candidate_id].extend(bm["raw_samples_us"])
+
+            # Record rigorous summary metrics for each candidate
+            for cand, rt, res_entry in verified_candidates:
+                arr = np.array(e2e_samples[cand.candidate_id], dtype=np.float64)
+                q25, q75 = float(np.percentile(arr, 25)), float(np.percentile(arr, 75))
+                res_entry["benchmark"] = {
+                    "median_latency_us": float(np.median(arr)),
+                    "mean_latency_us": float(np.mean(arr)),
+                    "min_latency_us": float(np.min(arr)),
+                    "max_latency_us": float(np.max(arr)),
+                    "std_dev_us": float(np.std(arr)),
+                    "iqr_us": float(q75 - q25),
+                    "measured_iterations": len(arr),
+                    "in_kernel_latency_us": res_entry.get("in_kernel_latency_us")
+                }
+
+            # Phase 3: Statistically Defensible Candidate Selection
+            best_candidate, best_latency, selection_rationale = self.select_best_candidate(verified_candidates)
+            base_median = best_latency
+            baseline_entry = next((cr for cr in verified_candidates if cr[0].candidate_id == "baseline_naive"), None)
+            if baseline_entry and "benchmark" in baseline_entry[2] and baseline_entry[2]["benchmark"]:
+                base_median = baseline_entry[2]["benchmark"]["median_latency_us"]
+
+            speedup = (base_median / best_latency) if base_median and best_latency else 1.0
+
+            tuning_report = {
+                "schema_version": "2.0",
+                "selected_candidate": best_candidate.to_dict(),
+                "best_median_latency_us": best_latency,
+                "baseline_median_latency_us": base_median,
+                "measured_speedup": speedup,
+                "selection_rationale": selection_rationale,
+                "machine_metadata": get_machine_metadata(),
+                "round_execution_orders": round_exec_orders,
+                "fusion_candidates_enabled": bool(enable_fusion),
+                "max_workspace_bytes": max_workspace_bytes,
+                "workload_batch_profile": test_batches,
+                "candidate_evaluations": candidate_results
+            }
+        finally:
+            for _, rt, _ in verified_candidates:
                 try:
-                    total_k_lat = 0.0
-                    valid_round = True
-                    for b in eval_batches:
-                        eval_inp = np.ascontiguousarray(np.tile(example_input[:1], (b, *([1] * (example_input.ndim - 1)))))
-                        lat = rt.benchmark_kernel(eval_inp, iters=k_iters)
-                        del eval_inp
-                        if lat <= 0:
-                            valid_round = False
-                            break
-                        per_batch_latencies[cand.candidate_id][b].append(lat)
-                        total_k_lat += lat
-                    if valid_round and total_k_lat > 0:
-                        # Workload profile: average kernel latency across tested batch sizes
-                        k_samples[cand.candidate_id].append(total_k_lat / len(eval_batches))
-                    else:
-                        if not res_entry.get("benchmark_warning"):
-                            res_entry["benchmark_warning"] = "Non-positive kernel latency measured"
-                except Exception as e:
-                    res_entry["benchmark_warning"] = str(e)
-
-        for cand, rt, res_entry in verified_candidates:
-            samples = k_samples.get(cand.candidate_id, [])
-            res_entry["per_batch_kernel_latencies_us"] = {
-                str(b): float(np.median(per_batch_latencies[cand.candidate_id][b]))
-                for b in eval_batches if per_batch_latencies[cand.candidate_id][b]
-            }
-            if len(samples) == 3:
-                res_entry["in_kernel_latency_us"] = float(np.median(samples))
-            else:
-                res_entry["in_kernel_latency_us"] = None
-                if not res_entry.get("benchmark_warning"):
-                    res_entry["benchmark_warning"] = f"Incomplete benchmark rounds: {len(samples)}/3 succeeded"
-
-        # 3. Interleaved end-to-end Python invocation measurements
-        NUM_ROUNDS = 5
-        ITERS_PER_ROUND = 20
-        e2e_samples = {cand.candidate_id: [] for cand, _, _ in verified_candidates}
-        for round_idx in range(NUM_ROUNDS):
-            round_rng = np.random.default_rng(3000 + round_idx)
-            round_order = list(verified_candidates)
-            round_rng.shuffle(round_order)
-            round_exec_orders.append([c[0].candidate_id for c in round_order])
-            for cand, rt, _ in round_order:
-                bm = benchmark_function(lambda: rt.run(example_input), warmup_iters=5, measure_iters=ITERS_PER_ROUND)
-                e2e_samples[cand.candidate_id].extend(bm["raw_samples_us"])
-
-        # Record rigorous summary metrics for each candidate
-        for cand, rt, res_entry in verified_candidates:
-            arr = np.array(e2e_samples[cand.candidate_id], dtype=np.float64)
-            q25, q75 = float(np.percentile(arr, 25)), float(np.percentile(arr, 75))
-            res_entry["benchmark"] = {
-                "median_latency_us": float(np.median(arr)),
-                "mean_latency_us": float(np.mean(arr)),
-                "min_latency_us": float(np.min(arr)),
-                "max_latency_us": float(np.max(arr)),
-                "std_dev_us": float(np.std(arr)),
-                "iqr_us": float(q75 - q25),
-                "measured_iterations": len(arr),
-                "in_kernel_latency_us": res_entry.get("in_kernel_latency_us")
-            }
-
-        # Phase 3: Statistically Defensible Candidate Selection
-        best_candidate, best_latency, selection_rationale = self.select_best_candidate(verified_candidates)
-        base_median = best_latency
-        baseline_entry = next((cr for cr in verified_candidates if cr[0].candidate_id == "baseline_naive"), None)
-        if baseline_entry and "benchmark" in baseline_entry[2] and baseline_entry[2]["benchmark"]:
-            base_median = baseline_entry[2]["benchmark"]["median_latency_us"]
-
-        speedup = (base_median / best_latency) if base_median and best_latency else 1.0
-
-        tuning_report = {
-            "schema_version": "2.0",
-            "selected_candidate": best_candidate.to_dict(),
-            "best_median_latency_us": best_latency,
-            "baseline_median_latency_us": base_median,
-            "measured_speedup": speedup,
-            "selection_rationale": selection_rationale,
-            "machine_metadata": get_machine_metadata(),
-            "round_execution_orders": round_exec_orders,
-            "fusion_candidates_enabled": bool(enable_fusion),
-            "max_workspace_bytes": max_workspace_bytes,
-            "workload_batch_profile": test_batches,
-            "candidate_evaluations": candidate_results
-        }
+                    rt.close()
+                except Exception:
+                    pass
 
         # Save report and cache entry atomically
         if use_cache:

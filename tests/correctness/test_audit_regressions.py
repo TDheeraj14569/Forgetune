@@ -3580,6 +3580,270 @@ def test_star_import_does_not_shadow_builtin_runtime_error():
     assert issubclass(FRT, builtins.RuntimeError)
 
 
+def test_codegen_fused_ikj_and_tiled_variants_on_two_layer_mlp(tmp_path):
+    """
+    Regression:
+    - Trailing unfused MATMUL under fused_ikj / fused_tiled must emit ikj / tiled (not naive fallback).
+    - Tiled variant with enable_fusion=True must emit tiled fusion on FUSED_MATMUL_ADD_RELU (not naive fallback).
+    """
+    torch.manual_seed(7)
+    model = nn.Sequential(
+        nn.Linear(16, 12),
+        nn.ReLU(),
+        nn.Linear(12, 6),
+    ).eval()
+    x = torch.randn(4, 16, dtype=torch.float32)
+
+    with torch.no_grad():
+        ref = model(x).numpy()
+
+    with compile_model(
+        model,
+        (x,),
+        output_dir=str(tmp_path / "fused_ikj_mlp"),
+        autotune=False,
+        kernel_variant="fused_ikj",
+        enable_fusion=True,
+        dynamic_batch=True,
+    ) as c_fikj:
+        np.testing.assert_allclose(c_fikj.run(x.numpy()), ref, atol=1e-5, rtol=1e-5)
+        src_fikj = c_fikj.source_code()
+        # Trailing linear (fc2) is unfused MATMUL; it must use IKJ ordering rather than naive IJK.
+        assert "matmul_node_" in src_fikj
+        assert "float sum = 0.0f;" not in src_fikj.split("matmul_node_")[1].split("}\n\n")[0]
+
+    with compile_model(
+        model,
+        (x,),
+        output_dir=str(tmp_path / "tiled_fused_mlp"),
+        autotune=False,
+        kernel_variant="tiled",
+        tile_sizes=(8, 8, 8),
+        enable_fusion=True,
+        dynamic_batch=True,
+    ) as c_tiled:
+        np.testing.assert_allclose(c_tiled.run(x.numpy()), ref, atol=1e-5, rtol=1e-5)
+        src_tiled = c_tiled.source_code()
+        fused_body = src_tiled.split("fused_node_")[1].split("}\n\n")[0]
+        assert "constexpr int64_t TM = 8;" in fused_body
+
+
+def test_cli_optimize_missing_output_and_json_deep_skip(tmp_path):
+    """
+    Regression:
+    - forgetune_engine --optimize without -o <out.json> must fail cleanly before writing empty filename.
+    - json_to_graph must reject deeply nested skipped unknown properties (> 64 levels) cleanly.
+    """
+    import subprocess
+    from forgetune import _forgetune_cpp as cpp
+    from forgetune.compiler import get_engine_executable
+    from forgetune.graph_adapter import Graph, Node
+
+    g = Graph()
+    x = g.add_node(Node(0, "INPUT", shape=[1, 4]))
+    r = g.add_node(Node(1, "RELU", inputs=[x], shape=[1, 4]))
+    g.set_inputs([x])
+    g.set_outputs([r])
+    g_path = tmp_path / "graph.json"
+    g_path.write_text(g.to_json(), encoding="utf-8")
+
+    # Pass 5 args without -o ("--optimize graph.json --fusion --fusion")
+    proc = subprocess.run(
+        [get_engine_executable(), "--optimize", str(g_path), "--fusion", "--fusion"],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode != 0
+    assert "missing -o" in (proc.stderr + proc.stdout).lower()
+
+    # Deeply nested unknown root property (> 64 levels)
+    deep_val = ("[" * 80) + "0" + ("]" * 80)
+    malformed_deep = json.dumps({
+        "schema_version_major": 2,
+        "schema_version_minor": 0,
+        "inputs": [0],
+        "outputs": [1],
+        "nodes": [
+            {"id": 0, "op": "INPUT", "name": "x", "inputs": [], "shape": [1, 4], "dtype": "f32"},
+            {"id": 1, "op": "RELU", "name": "r", "inputs": [0], "shape": [1, 4], "dtype": "f32"},
+        ],
+    })[:-1] + f', "extra_deep": {deep_val}}}'
+    with pytest.raises(Exception, match="nesting depth"):
+        cpp.json_to_graph(malformed_deep)
+
+
+def test_graph_rejects_empty_scalar_shape_and_bad_conv_eval():
+    """
+    Regression: Graph.validate() and Graph.from_dict() reject scalar/empty shape=[],
+    and Graph.evaluate() raises domain errors on invalid CONV2D shapes/attrs.
+    """
+    from forgetune.graph_adapter import Graph, Node
+
+    g = Graph()
+    x = g.add_node(Node(0, "INPUT", shape=[]))
+    g.set_inputs([x])
+    g.set_outputs([x])
+    with pytest.raises(InvalidShapeError, match="scalar shape"):
+        g.validate()
+
+    with pytest.raises(InvalidShapeError, match="scalar shape"):
+        Graph.from_dict({
+            "inputs": [0],
+            "outputs": [0],
+            "nodes": [{"id": 0, "op": "INPUT", "name": "x", "inputs": [], "shape": [], "dtype": "f32"}],
+        })
+
+    g_conv = Graph()
+    cx = g_conv.add_node(Node(0, "INPUT", shape=[1, 3, 4, 4]))
+    cw = g_conv.add_node(Node(1, "CONST", shape=[2, 1, 3, 3], const_data=[1.0] * 18))
+    cv = g_conv.add_node(Node(2, "CONV2D", inputs=[cx, cw], shape=[1, 2, 2, 2]))
+    g_conv.set_inputs([cx])
+    g_conv.set_outputs([cv])
+    with pytest.raises(InvalidShapeError, match="channel mismatch"):
+        g_conv.evaluate({cx: np.ones((1, 3, 4, 4), dtype=np.float32)})
+
+
+def test_export_frontend_rejects_scalar_0d_input_cleanly():
+    """
+    Regression: export_to_forgetune_ir must raise InvalidShapeError (never IndexError)
+    on 0-D scalar tensors, even when dynamic_batch=True.
+    """
+    class IdentityNet(nn.Module):
+        def forward(self, x):
+            return x + 1.0
+
+    m = IdentityNet().eval()
+    x_0d = torch.tensor(2.0, dtype=torch.float32)
+
+    with pytest.raises(InvalidShapeError, match="rank-2 and rank-4"):
+        export_to_forgetune_ir(m, (x_0d,), dynamic_batch=True)
+
+    with pytest.raises(InvalidShapeError, match="rank-2 and rank-4"):
+        export_to_forgetune_ir(m, (x_0d,), dynamic_batch=False)
+
+
+def test_autotuner_batch_profile_force_fusion_selection_and_cleanup(tmp_path):
+    """
+    Regression:
+    - tuning_batch_sizes must drive Phase 2 in-kernel profiling (not just Phase 1 correctness)
+      and must be validated even when a cache entry exists.
+    - select_best_candidate with force_fusion candidates (no baseline_naive) must use
+      in_kernel_latency_us and never divide by zero.
+    - Autotuner.tune must close all candidate NativeRuntime handles before returning.
+    """
+    from forgetune.autotuner import Autotuner, KernelCandidate
+
+    tuner = Autotuner(cache_dir=str(tmp_path / "cache"))
+
+    # 1. Mock selection with force_fusion candidates (no baseline_naive)
+    def mk(cid, var, k_lat, e2e_lat=10.0):
+        cand = KernelCandidate(cid, var, enable_fusion=True, tile_m=8 if "tiled" in var else None,
+                               tile_n=8 if "tiled" in var else None, tile_k=8 if "tiled" in var else None)
+        return (cand, None, {
+            "candidate": cand.to_dict(),
+            "benchmark": {"median_latency_us": e2e_lat, "iqr_us": 0.5},
+            "in_kernel_latency_us": k_lat,
+        })
+
+    sel, _, _ = tuner.select_best_candidate([
+        mk("fused_ikj", "fused_ikj", 0.200, e2e_lat=10.0),
+        mk("fused_tiled_8", "fused_tiled", 0.050, e2e_lat=10.0),
+    ])
+    assert sel.candidate_id == "fused_tiled_8"
+
+    # Zero-latency edge case must not raise ZeroDivisionError
+    sel_zero, _, _ = tuner.select_best_candidate([
+        mk("baseline_naive", "naive_ijk", 0.0, e2e_lat=0.0),
+        mk("fused_ikj", "fused_ikj", 0.0, e2e_lat=0.0),
+    ])
+    assert sel_zero.candidate_id == "baseline_naive"
+
+    # 2. Real tune() run verifying Phase 2 per_batch_kernel_latencies_us, cleanup, & cache arg validation
+    model = nn.Sequential(nn.Linear(8, 8), nn.ReLU()).eval()
+    x = torch.randn(2, 8, dtype=torch.float32)
+    ir_graph = export_to_forgetune_ir(model, (x,), dynamic_batch=True, max_batch_size=32)
+    ex_np = x.numpy()
+    with torch.no_grad():
+        ref_np = model(x).numpy()
+
+    art_dir = tmp_path / "tune_art"
+    _, report = tuner.tune(
+        graph=ir_graph,
+        example_input=ex_np,
+        reference_output=ref_np,
+        artifacts_dir=str(art_dir),
+        max_budget=2,
+        enable_fusion=False,
+        tuning_batch_sizes=[2, 6],
+        use_cache=True,
+    )
+    assert report["workload_batch_profile"] == [2, 6]
+    passed = [e for e in report["candidate_evaluations"] if e["status"] == "passed"]
+    assert passed
+    for entry in passed:
+        assert set(entry["per_batch_kernel_latencies_us"].keys()) == {"2", "6"}
+
+    # Cache hit path must still validate bad tuning_batch_sizes upfront
+    with pytest.raises(ValueError, match="Invalid tuning batch size"):
+        tuner.tune(
+            graph=ir_graph,
+            example_input=ex_np,
+            reference_output=ref_np,
+            artifacts_dir=str(art_dir),
+            max_budget=2,
+            enable_fusion=False,
+            tuning_batch_sizes=[-4],
+            use_cache=True,
+        )
+
+    # All candidate shared library handles were closed by tune(), allowing clean removal on Windows
+    import shutil
+    shutil.rmtree(art_dir)
+    assert not art_dir.exists()
+
+
+def test_compiler_partial_and_excessive_tile_bounds_rejected(tmp_path):
+    """
+    Regression: Partial tile dimensions on KernelCandidate and excessive tile_sizes (> 4096)
+    must be rejected cleanly.
+    """
+    from forgetune.autotuner import KernelCandidate
+
+    with pytest.raises(ValueError, match="Partial tile dimensions"):
+        KernelCandidate("bad_tiled", "tiled", tile_m=8)
+
+    m = nn.Linear(4, 4).eval()
+    x = torch.randn(1, 4, dtype=torch.float32)
+    with pytest.raises(ValueError, match="4096"):
+        compile_model(
+            m,
+            (x,),
+            output_dir=str(tmp_path / "bad_tiles"),
+            autotune=False,
+            kernel_variant="tiled",
+            tile_sizes=(8192, 8192, 8192),
+        )
+
+
+def test_manifest_atomic_cleanup_and_non_dict_rejection(tmp_path):
+    """
+    Regression: Failed write_atomic_json cleans temporary files; read_manifest rejects non-object JSON.
+    """
+    from forgetune.manifest import write_atomic_json, read_manifest
+
+    bad_target = tmp_path / "bad_manifest.json"
+    with pytest.raises(TypeError):
+        write_atomic_json(str(bad_target), {"unserializable": {1, 2, 3}})
+    leftover_tmps = list(tmp_path.glob("*.tmp"))
+    assert leftover_tmps == []
+
+    list_manifest = tmp_path / "list_manifest.json"
+    list_manifest.write_text("[1, 2, 3]", encoding="utf-8")
+    with pytest.raises(ValueError, match="expected JSON object"):
+        read_manifest(str(list_manifest))
+
+
+
 
 
 

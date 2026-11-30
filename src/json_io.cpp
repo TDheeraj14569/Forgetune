@@ -375,7 +375,11 @@ namespace {
             }
         }
 
-        void skip_value(Token t) {
+        void skip_value(Token t, int depth = 0) {
+            constexpr int MAX_SKIP_DEPTH = 64;
+            if (depth > MAX_SKIP_DEPTH) {
+                throw InvalidGraphError("json_to_graph: maximum nesting depth exceeded while skipping JSON value");
+            }
             if (t.type == TokType::LBRACE) {
                 bool first = true;
                 while (true) {
@@ -398,7 +402,7 @@ namespace {
                     if (col.type != TokType::COLON) {
                         throw InvalidGraphError("json_to_graph: expected ':' after key in nested object");
                     }
-                    skip_value(next());
+                    skip_value(next(), depth + 1);
                 }
             } else if (t.type == TokType::LBRACKET) {
                 bool first = true;
@@ -415,7 +419,7 @@ namespace {
                     if (cur.type == TokType::END_OF_FILE) {
                         throw InvalidGraphError("json_to_graph: Unexpected EOF in nested array");
                     }
-                    skip_value(cur);
+                    skip_value(cur, depth + 1);
                 }
             } else if (t.type == TokType::STRING || t.type == TokType::NUMBER ||
                        t.type == TokType::BOOLEAN || t.type == TokType::NULL_VAL) {
@@ -739,10 +743,11 @@ IRGraph json_to_graph(const std::string& json_str) {
                             if (num_tok.type != TokType::NUMBER) {
                                 throw InvalidGraphError("json_to_graph: const_data elements must be numbers");
                             }
-                            if (!std::isfinite(num_tok.num_val) || std::abs(num_tok.num_val) > 3.4028235e38) {
+                            float f_val = static_cast<float>(num_tok.num_val);
+                            if (!std::isfinite(num_tok.num_val) || !std::isfinite(f_val)) {
                                 throw InvalidGraphError("json_to_graph: const_data element is non-finite or overflows float32");
                             }
-                            node.const_data.push_back(static_cast<float>(num_tok.num_val));
+                            node.const_data.push_back(f_val);
                         }
                     } else {
                         // Skip unknown field recursively (handles nested objects, arrays, and scalars)
