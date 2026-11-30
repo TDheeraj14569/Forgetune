@@ -48,8 +48,8 @@
 
 1. **Specification Coverage:** 27 out of 27 requirements (**100.0%**) are implemented in source code.
 2. **Direct Empirical Verification:** 27 out of 27 requirements (**100.0%**) are empirically verified by passing automated tests across both Windows CI ([Run 41524770520](https://github.com/TDheeraj14569/Forgetune/actions/runs/41524770520)), Linux CI ([Run 41524769437](https://github.com/TDheeraj14569/Forgetune/actions/runs/41524769437)), and the local environment. Zero requirements failed, zero blocked.
-3. **Defensible Test Inventory:** Exactly **319 enumerated test identifiers** (306 collected pytest items + 13 standalone native C++ test functions).
+3. **Defensible Test Inventory:** Exactly **326 enumerated test identifiers** (313 collected pytest items + 13 standalone native C++ test functions).
 4. **Platform-Specific Test Outcomes:**
-   - **Windows (Local & CI):** 306 Python tests passed, 0 skipped; 13 native C++ tests passed (319/319 passing, 0 skipped, 0 failed).
-   - **Linux (CI):** 305 Python tests passed, 1 approved platform-specific skip (`test_regression_locked_dll_raises_informative_compilation_error` due to Windows NTFS DLL locking semantics); 13 native C++ tests passed (318 passed, 1 approved skip, 0 failed).
+   - **Windows (Local & CI):** 313 Python tests passed, 0 skipped; 13 native C++ tests passed (326/326 passing, 0 skipped, 0 failed).
+   - **Linux (CI):** 312 Python tests passed, 1 approved platform-specific skip (`test_regression_locked_dll_raises_informative_compilation_error` due to Windows NTFS DLL locking semantics); 13 native C++ tests passed (325 passed, 1 approved skip, 0 failed).
 5. **Execution Success:** Three-round verification protocol runs to completion with **EXIT CODE 0** in `--mode=full` across all three rounds, including bitwise reproducibility for the tested Dynamic TinyMLP configuration across two independent compilations (0/65,536 float32 words mismatched, 0/2,097,152 bits mismatched).

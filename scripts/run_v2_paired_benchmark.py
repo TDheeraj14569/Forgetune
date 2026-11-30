@@ -609,6 +609,11 @@ def main():
             hac_l10_label = _lbl(st['hac_sensitivity_by_lag']['10']['non_inferiority_pass'])
             mbb_label = _lbl(st['mbb_pass'])
 
+            corr_desc = (
+                "substantial serial correlation"
+                if abs(autocorr_lag1) >= 0.3
+                else ("moderate serial correlation" if abs(autocorr_lag1) >= 0.1 else "minimal serial correlation")
+            )
             s4_marker = "## 4. Statistically Rigorous Paired Hypothesis Testing"
             s4_text = f"""## 4. Statistically Rigorous Paired Hypothesis Testing ($N=100$ Blocks)
 
@@ -624,11 +629,11 @@ To evaluate Model C at $B=64$ without sequential bias or hypervisor thermal paci
 - **Mean Paired Difference ($\\bar{{d}} = t_{{PT1}} - t_{{FT}}$):** ${mean_diff:+.2f}\\ \\mu\\text{{s}}$ paired latency reduction (ForgeTune faster)
 - **Median Paired Difference:** ${median_diff:+.2f}\\ \\mu\\text{{s}}$
 - **Sample Standard Deviation ($s_d$):** ${std_diff:.2f}\\ \\mu\\text{{s}}$ ($df = {df}$, difference IQR = ${diff_iqr:.2f}\\ \\mu\\text{{s}}$)
-- **Autocorrelation (Lag-1 $\\rho_1$):** ${autocorr_lag1:+.4f}$ (substantial serial correlation in time-ordered measurements)
+- **Autocorrelation (Lag-1 $\\rho_1$):** ${autocorr_lag1:+.4f}$ ({corr_desc} in time-ordered measurements)
 
 ### Autocorrelation-Adjusted Statistical Inference
 
-Because serial correlation is present ($\\rho_1 = {autocorr_lag1:+.4f}$), standard errors and confidence intervals are computed using both classical IID inference and serial-correlation-robust procedures:
+For robustness against serial correlation ($\\rho_1 = {autocorr_lag1:+.4f}$), standard errors and confidence intervals are computed using both classical IID inference and serial-correlation-robust procedures:
 
 | Inference Procedure | Standard Error ($SE$) | 90% Confidence Interval | 95% Confidence Interval | Non-Inferiority Statistic ($t_{{NI}}$) | Non-Inferiority $p$-value | Decision |
 |:---|:---:|:---:|:---:|:---:|:---:|:---:|
