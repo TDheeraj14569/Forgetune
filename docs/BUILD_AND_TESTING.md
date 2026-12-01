@@ -8,9 +8,10 @@ This guide describes how to build, run tests, and execute verification suites fo
 
 - **Operating System:** Windows 10/11 (x86_64) or Linux (Ubuntu 22.04+, x86_64)
 - **Python Support & CI Verification Scope:**
-  - **Python 3.12:** Full test suite (320 pytest items + 13 native C++ tests = 333 enumerated identifiers) and three-round master verification protocol in the primary CI workflow (tested with Python 3.12.14).
-  - **Python 3.11:** Core acceptance suite and native C++ compatibility smoke verification in CI (tested with Python 3.11).
-- **PyTorch:** PyTorch >= 2.1 (tested with PyTorch 2.14.1+cpu)
+  - **Python 3.12:** Full test suite (pytest items + 13 native C++ tests), CMake release build verification (`FORGETUNE_BUILD_TEST_HOOKS=OFF`), and three-round master verification protocol (tested with Python 3.12.14).
+  - **Python 3.11:** Full test suite (`python -m pytest -v tests/`) and native C++ compatibility verification in Linux CI.
+  - **Minimum Dependencies:** Tested in Linux CI (`verify-min-deps`) against exact `pyproject.toml` floor constraints (`torch==2.6.0+cpu`, `numpy==2.0.2`, `scipy==1.14.1`, `pybind11==2.13.6`, `ziglang==0.14.1`, `setuptools==77.0.3`, `pytest==8.3.4`).
+- **PyTorch:** PyTorch >= 2.6.0 (verified across 2.6.0+cpu, 2.14.1+cpu, and 2.15.0+cpu)
 - **Native Toolchain:**
   - Zig C++ toolchain (`ziglang` package, Zig 0.16.0 targeting `x86_64-windows-gnu` or `x86_64-linux-gnu`)
   - Pure CMake 3.20+ with host compiler (Clang/GCC/MSVC) and CTest (verified in Linux CI)
@@ -38,8 +39,11 @@ pip install torch numpy pytest pybind11 ziglang
 ForgeTune builds all native components cleanly using the cross-platform native build script:
 
 ```bash
-# Compile native extension (_forgetune_cpp), engine CLI, and test suite with -Wall -Wextra
+# Compile release extension (_forgetune_cpp without test hooks), engine CLI, and standalone test suite with -Wall -Wextra
 python scripts/build_native.py
+
+# Optional development build embedding in-process C++ test hooks into _forgetune_cpp:
+# python scripts/build_native.py --with-test-hooks
 ```
 This automatically compiles:
 - `python/forgetune/_forgetune_cpp.pyd` (Windows) / `_forgetune_cpp.so` (Linux)

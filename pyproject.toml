@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77.0.3", "pybind11>=2.10.0", "ziglang>=0.11.0"]
+requires = ["setuptools>=77.0.3", "pybind11>=2.13.6", "ziglang>=0.14.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -14,16 +14,16 @@ authors = [
     { name = "Thota Dheerajeswar", email = "dheerajeswarthota@gmail.com" }
 ]
 dependencies = [
-    "torch>=2.1.0",
-    "numpy>=1.24.0",
-    "scipy>=1.10.0",
+    "torch>=2.6.0",
+    "numpy>=2.0.2",
+    "scipy>=1.14.1",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=7.0.0",
-    "ziglang>=0.11.0",
-    "pybind11>=2.10.0",
+    "pytest>=8.3.4",
+    "ziglang>=0.14.1",
+    "pybind11>=2.13.6",
 ]
 
 [tool.setuptools.packages.find]

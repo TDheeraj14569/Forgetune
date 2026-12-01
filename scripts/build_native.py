@@ -175,7 +175,20 @@ def check_compilation_result(target_name, result, repo_root=None):
         sys.exit(1)
     print(f"   {target_name} compiled successfully with 0 project-source warnings.")
 
-def main():
+def main(argv=None):
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Build native ForgeTune C++ extension, CLI engine, and test suite.")
+    parser.add_argument(
+        "--with-test-hooks",
+        action="store_true",
+        help="Embed native C++ test harness hooks into _forgetune_cpp (development/test build only).",
+    )
+    cli_args = parser.parse_args(argv)
+    with_test_hooks = bool(cli_args.with_test_hooks) or (
+        os.environ.get("FORGETUNE_BUILD_TEST_HOOKS", "").lower() in ("1", "true", "yes")
+    )
+
     repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
     os.chdir(repo_root)
 
@@ -233,16 +246,22 @@ def main():
     target_arch = "aarch64" if raw_arch in ("aarch64", "arm64") else "x86_64"
     target_flags = ["-target", f"{target_arch}-windows-gnu"] if is_win else ["-fPIC"]
 
-    # 1. _forgetune_cpp extension
+    # 1. _forgetune_cpp extension (release builds exclude tests/cpp/test_main.cpp unless --with-test-hooks is set)
     pyd_path = f"python/forgetune/_forgetune_cpp{pyd_ext}"
-    print(f"1. Compiling {pyd_path}...")
+    print(f"1. Compiling {pyd_path} (test_hooks={'ON' if with_test_hooks else 'OFF'})...")
+    pyd_sources = ["src/bindings.cpp"]
+    pyd_defs = []
+    if with_test_hooks:
+        pyd_sources.append("tests/cpp/test_main.cpp")
+        pyd_defs.extend(["-DFORGETUNE_EXCLUDE_MAIN", "-DFORGETUNE_BUILD_TEST_HOOKS"])
     cmd_pyd = [
         zig_exe, "c++",
         *target_flags,
         "-shared",
-        "-DFORGETUNE_EXCLUDE_MAIN",
+        *pyd_defs,
         "-o", pyd_path,
-        "src/bindings.cpp", "tests/cpp/test_main.cpp", *srcs_core,
+        *pyd_sources,
+        *srcs_core,
         "-I", "include",
         "-isystem", py_inc,
         "-isystem", pybind_inc,
@@ -317,6 +336,7 @@ def main():
             "compiler_path": clean_zig_path,
             "compiler_version": zig_version,
             "build_flags": ["-std=c++17", "-O2", "-Wall", "-Wextra", "-fno-signed-zeros"],
+            "test_hooks_enabled": bool(with_test_hooks),
             "pybind11_version": getattr(pybind11, "__version__", "unknown")
         }
         with open(meta_path, "w", encoding="utf-8") as f:

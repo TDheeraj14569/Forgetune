@@ -28,7 +28,7 @@ extern "C" {
 // Authoritative Versioned Entry Points:
 
 // Version 1 C ABI (4 arguments, fixed/inferred batch size)
-// For static models (and dynamic models via batch inference):
+// For static models (requires exact compiled batch) and dynamic models (infers batch_size from input_count):
 FORGETUNE_EXPORT int forgetune_run_v1(
     const float* input,
     size_t input_count,
@@ -36,8 +36,8 @@ FORGETUNE_EXPORT int forgetune_run_v1(
     size_t output_count
 );
 
-// Version 2 C ABI (5 arguments, explicit dynamic batch size)
-// For dynamic models (and static models with batch_size == 1):
+// Version 2 C ABI (5 arguments, explicit batch size)
+// For dynamic models (accepts any runtime batch_size in [1, max_batch]) and static models (requires exact compiled batch_size):
 FORGETUNE_EXPORT int forgetune_run_v2(
     const float* input,
     size_t input_count,

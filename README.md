@@ -23,7 +23,7 @@
 
 **High-Performance Ahead-of-Time C++17 Inference Compiler & Native Runtime for CPU Workloads**
 
-*Zero framework runtime dependencies • Leading-dimension dynamic batching (default $B \in [1, 128]$, configurable up to $1,000,000$) • Topological interval-coloring memory planner • Pre-allocated 64-byte aligned SIMD arena • Verified 0-bit divergence bitwise reproducibility*
+*Zero framework runtime dependencies • Leading-dimension dynamic batching (default $B \in [1, 128]$, configurable up to $1,000,000$) • Topological interval-coloring memory planner • Pre-allocated 64-byte cache-line aligned arena • Verified 0-bit divergence bitwise reproducibility*
 
 </div>
 
@@ -61,8 +61,8 @@ In edge microservices, low-latency scoring services, and embedded environments, 
 
 ### Key Architectural Achievements:
 * **Genuine End-to-End Acceleration:** Delivers up to **$10.07\times$ E2E speedup** (Model C Small CNN, $B=4$) over 8-thread PyTorch eager execution and up to **$9.13\times$** (Model C Small CNN, $B=4$) in 1-thread comparisons on the Ryzen 7 7730U / Windows 11 benchmark host.
-* **Zero Steady-State Native Heap Allocations:** All intermediate tensor storage is packed into a single, pre-allocated, 64-byte SIMD cache-aligned memory arena (`AlignedArenaPool`). Inference runs with **zero additional intermediate-arena allocations after warm-up** (deterministic steady-state memory reuse).
-* **38.5% to 58.6% Intermediate Buffer Reduction:** Topological interval coloring computes tensor birth and death lifetimes, overlaying mutually disjoint intermediate buffers in time.
+* **Zero Steady-State Native Heap Allocations:** Graph intermediate activation storage is packed into a pre-allocated, 64-byte cache-line aligned memory arena (`AlignedArenaPool`) designed for cache efficiency and compiler auto-vectorization, while padded `Conv2D` layers use an additional reusable per-thread scratch buffer (`pad_buf_vec`). After warm-up on a thread, inference executes with **zero additional steady-state allocations** across both buffers.
+* **38.5% to 58.6% Intermediate Buffer Reduction:** Topological interval coloring computes tensor birth and death lifetimes, overlaying mutually disjoint intermediate activation buffers in time.
 * **True Dynamic Batching:** Inner loops are parameterized on batch size $B$ (tested by default for $B \in [1, 128]$, configurable up to $1,000,000$ via `max_batch_size`). A single compiled native artifact executes variable-batch requests without recompilation or kernel-selection dispatch while enforcing runtime input shape and batch-bound validation.
 * **Pure C ABI Independence:** Compiled artifacts execute with **no Python, PyTorch, or ML framework runtime dependency** (linking only standard C/C++ runtime libraries). They can be linked directly into C, C++, or Rust native binaries.
 * **Statistically Certified Non-Inferiority ($N=100$ Interleaved Blocks):** Evaluated under a pre-declared balanced randomized paired block protocol ($B=64$, Model C). Non-inferiority is decisively certified over single-threaded PyTorch: classical IID $t = 14.88$, $p = 2.73 \times 10^{-27} \ll 0.0001$; Newey-West HAC adjusted $SE_{HAC} = 8.97\ \mu\text{s}$, $t_{HAC} = 11.43$, $p = 4.27 \times 10^{-20} \ll 0.0001$ with a mean latency reduction of $+85.19\ \mu\text{s}$.
@@ -77,8 +77,8 @@ In edge microservices, low-latency scoring services, and embedded environments, 
 |---|---|---|
 | **Runtime Deployment Footprint** | Full framework runtime install (> 500 MB) | **< 1 MB** (Standalone `.dll` / `.so` linking standard C/C++ runtime) |
 | **Execution Dependency** | Python interpreter + PyTorch C++ runtime (`libtorch`) | **No ML framework runtime dependency** (Pure C ABI; runs in C, C++, Rust, Python) |
-| **Intermediate Memory Strategy** | Dynamic per-layer eager tensor allocation | **Topological interval-colored arena (38.5%–58.6% buffer reduction)** |
-| **Steady-State Heap Allocations** | Dynamic tensor management across eager layers | **Zero additional intermediate-arena allocations after warm-up (deterministic steady-state memory reuse)** |
+| **Intermediate Memory Strategy** | Dynamic per-layer eager tensor allocation | **Topological interval-colored arena (38.5%–58.6% activation reduction) + per-thread Conv2D scratch** |
+| **Steady-State Heap Allocations** | Dynamic tensor management across eager layers | **Zero additional steady-state arena or scratch allocations after warm-up** |
 | **Dynamic Batch Flexibility** | Dynamic shapes with framework dispatch overhead | **Static loop parametrization (default $B \in [1, 128]$, configurable up to $1,000,000$)** |
 | **Operator & Activation Fusion** | Separate kernel launches with intermediate memory traffic | **`CONV2D + RELU` & `MATMUL + ADD + RELU` cache-resident loops** |
 | **Python Call Latency (P50)** | 25.60 μs – 410.15 μs (Model dependent, measured across Models A–C) | **4.60 μs – 373.12 μs (Up to 10.07x E2E acceleration)** |
@@ -108,14 +108,14 @@ flowchart TD
 
     subgraph Memory["3. Memory Planning Engine"]
         E4 --> F["Liveness Analysis & Memory Planner<br/>(Topological Interval Coloring)"]
-        F -->|"38.5% - 58.6% Intermediate Buffer Reduction"| G["Pre-allocated Arena Offsets<br/>(64-byte SIMD Cache-Line Aligned)"]
+        F -->|"38.5% - 58.6% Activation Buffer Reduction"| G["Pre-allocated Arena Offsets<br/>(64-byte Cache-Line Aligned + Conv2D Scratch)"]
     end
 
     subgraph Native["4. Native Codegen & Binary Emission"]
         G --> H["C++17 Standalone Codegen<br/>(Dynamic Batch Inner Loop Indexing)"]
         H --> I["Zig C++ / Host Toolchain (Clang, GCC, MSVC)<br/>(-Wall -Wextra -std=c++17 -O2)"]
         I --> J["Native Shared Library (.dll on Windows, .so on Linux)<br/>(Dual Versioned C ABI)"]
-        J --> K["Direct Native Dispatch via NativeRuntime / ctypes<br/>(Direct pointer pass-through for contiguous CPU NumPy arrays; zero additional intermediate-arena allocations after warm-up)"]
+        J --> K["Direct Native Dispatch via NativeRuntime / ctypes<br/>(Direct pointer pass-through for contiguous CPU NumPy arrays; zero steady-state arena allocations after warm-up)"]
     end
 ```
 
@@ -127,7 +127,7 @@ flowchart TD
    - *Constant Folding:* Pre-computes static weight transformations (e.g. parameter transposition for cache-friendly GEMM traversal).
    - *Algebraic Rewriting:* Simplifies mathematical identities ($x + 0 \to x$) and idempotent activations ($\text{ReLU}(\text{ReLU}(x)) \to \text{ReLU}(x)$).
    - *Multi-Operator Loop Fusion:* Collapses consecutive operators (`CONV2D + RELU`, `MATMUL + ADD + RELU`) into single cache-resident loops, eliminating redundant intermediate memory writes and reads.
-5. **Interval-Coloring Memory Planner (`src/memory_planner.cpp`):** Solves memory allocation using register-allocation principles. Computes birth and death execution intervals for all activation tensors and overlays mutually disjoint lifetimes into a single pre-allocated, 64-byte aligned SIMD arena.
+5. **Interval-Coloring Memory Planner (`src/memory_planner.cpp`):** Solves memory allocation using register-allocation principles. Computes birth and death execution intervals for all activation tensors and overlays mutually disjoint lifetimes into a 64-byte cache-line aligned arena (`arena_size_bytes`), while sizing any padded-`Conv2D` scratch requirement separately (`conv2d_scratch_bytes`).
 6. **C++17 Standalone Code Generator (`src/codegen.cpp`):** Emits standard, portable C++17 code parameterized on dynamic batch size $B$, compiling into a high-performance native shared library with zero external runtime dependencies.
 7. **Native Runtime (`python/forgetune/runtime.py`):** Wraps compiled shared libraries via a versioned pure C ABI (`forgetune_run_v2` / `forgetune_run_v1`), using direct pointer pass-through for contiguous CPU NumPy arrays with contiguous-buffer conversion fallback when required, delivering sub-microsecond invocation.
 
@@ -140,8 +140,9 @@ Standard deep learning frameworks allocate distinct heap buffers for each interm
 ForgeTune solves this via **topological interval coloring**:
 1. Traverses the IR graph in topological order and assigns discrete lifetime intervals $[t_{\text{birth}}, t_{\text{death}}]$ to every intermediate tensor.
 2. Identifies mutually disjoint lifetime intervals across all operators.
-3. Overlays disjoint tensors into overlapping memory slots within a unified, pre-allocated static arena (`AlignedArenaPool`).
-4. Enforces strict **64-byte alignment** across all buffer offsets for optimal AVX2/AVX-512 SIMD vectorization and cache-line boundary matching.
+3. Overlays disjoint tensors into shared memory offsets within a pre-allocated, 64-byte cache-line aligned `AlignedArenaPool` (`arena_size_bytes`).
+4. Enforces strict **64-byte alignment** across all buffer offsets to match CPU cache-line boundaries and support compiler auto-vectorization.
+5. Accounts separately for padded-input `Conv2D` scratch storage (`conv2d_scratch_bytes` via `static thread_local std::vector<float> pad_buf_vec`): under concurrent inference with $N$ worker threads, each thread retains its own `AlignedArenaPool` lease and `pad_buf_vec`, so total runtime workspace is $N \times (\text{arena\_size\_bytes} + \text{conv2d\_scratch\_bytes})$.
 
 ### Visual Lifetime Interval Overlay Diagram
 
@@ -156,15 +157,15 @@ ForgeTune Arena:    Offset 0     --> [  buf_6 (16 KB)  ]                [  buf_8
                     Total Interval-Colored Arena: 32,768 bytes (38.5% intermediate memory reduction)
 ```
 
-### Calculated Intermediate Buffer Storage Reduction (`reports/V2_MEMORY_REPORT.md`):
+### Calculated Intermediate Buffer & Workspace Accounting (`reports/V2_MEMORY_REPORT.md`):
 
-| Model Architecture | Dynamic Batch | Naive Unshared Allocation | Interval-Colored Arena | Storage Reduction (%) |
-|---|:---:|:---:|:---:|:---:|
-| **Model A (Dynamic TinyMLP)** | $B \in [1, 128]$ | $53,248\ \text{bytes}$ | $32,768\ \text{bytes}$ | **38.5%** |
-| **Model B (Residual MLP)** | $B \in [1, 128]$ | $59,392\ \text{bytes}$ | $24,576\ \text{bytes}$ | **58.6%** |
-| **Model C (Small CNN)** | $B \in [1, 128]$ | $922,624\ \text{bytes}$ | $524,288\ \text{bytes}$ | **43.2%** |
+| Model Architecture | Dynamic Batch | Naive Activation Allocation | Activation Arena (`arena_size_bytes`) | Conv2D Scratch (`conv2d_scratch_bytes`) | Total Per-Thread Workspace | Arena Reduction (%) |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| **Model A (Dynamic TinyMLP)** | $B \in [1, 128]$ | $53,248\ \text{bytes}$ | $32,768\ \text{bytes}$ | $0\ \text{bytes}$ | $32,768\ \text{bytes}$ | **38.5%** |
+| **Model B (Residual MLP)** | $B \in [1, 128]$ | $59,392\ \text{bytes}$ | $24,576\ \text{bytes}$ | $0\ \text{bytes}$ | $24,576\ \text{bytes}$ | **58.6%** |
+| **Model C (Small CNN)** | $B \in [1, 128]$ | $922,624\ \text{bytes}$ | $524,288\ \text{bytes}$ | $3,600\ \text{bytes}$ | $527,888\ \text{bytes}$ | **43.2%** |
 
-*Note: Storage reduction measures calculated intermediate activation buffer reuse. The pre-allocated arena guarantees **zero additional native intermediate-arena allocations after warm-up** for tested workloads.*
+*Note: Arena reduction measures compile-time intermediate activation buffer reuse across `AlignedArenaPool`. For padded `Conv2D` models (Model C), `pad_buf_vec` (`3,600 B`) is retained per thread outside the arena and reused without steady-state reallocation after warm-up.*
 
 ---
 
@@ -606,7 +607,7 @@ The verification runner (`scripts/v2_verify_all.py`) enforces strict multi-stage
 ForgeTune compiles all native C++ components with `-Wall -Wextra -std=c++17 -O2` under a strict **zero project-source warning policy**:
 - All codebase source files in `src/`, `include/forgetune/`, and `tests/cpp/` compile cleanly with **0 warnings and 0 errors**.
 - Upstream Python C API header warnings are selectively silenced using `-Wno-nullability*` flags (`-Wno-nullability`, `-Wno-nullability-completeness`, `-Wno-nullability-completeness-on-arrays`, `-Wno-nullability-declspec`) because external Python headers lack complete nullability annotations on MinGW/Windows toolchains.
-- Inference kernel compilation applies `-fno-signed-zeros` (fast-math signed-zero relaxation) to treat $+0.0$ and $-0.0$ interchangeably for maximum SIMD throughput while preserving IEEE 754 float32 finite ranges. MSVC targets use `/fp:precise` to guarantee deterministic floating-point semantics.
+- Inference kernel compilation applies `-fno-signed-zeros` (allowing compiler floating-point passes to fold $+0.0$ and $-0.0$ without sign-preservation stalls) while preserving IEEE 754 float32 finite ranges. MSVC targets use `/fp:precise` to guarantee deterministic floating-point semantics.
 
 ---
 

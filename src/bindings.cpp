@@ -14,8 +14,10 @@
 namespace py = pybind11;
 using namespace forgetune;
 
+#ifdef FORGETUNE_BUILD_TEST_HOOKS
 extern int run_cpp_test_suite();
 extern std::vector<std::pair<std::string, bool>> run_cpp_test_suite_detailed();
+#endif
 
 PYBIND11_MODULE(_forgetune_cpp, m) {
     m.doc() = "ForgeTune native C++17 compiler engine and reference interpreter bindings";
@@ -247,7 +249,12 @@ PYBIND11_MODULE(_forgetune_cpp, m) {
     m.attr("SIZE_MAX") = py::int_(std::numeric_limits<size_t>::max());
     m.def("get_size_max", []() -> size_t { return std::numeric_limits<size_t>::max(); }, "Returns platform std::numeric_limits<size_t>::max()");
 
-    // Native C++ test suite runner
+#ifdef FORGETUNE_BUILD_TEST_HOOKS
+    m.attr("HAS_TEST_HOOKS") = true;
+    // Native C++ test suite runner (only embedded when FORGETUNE_BUILD_TEST_HOOKS is defined)
     m.def("run_cpp_test_suite", &run_cpp_test_suite, "Runs all 13 native C++ unit tests in-process");
     m.def("run_cpp_test_suite_detailed", &run_cpp_test_suite_detailed, "Runs all 13 native C++ unit tests in-process and returns structured list of (name, passed)");
+#else
+    m.attr("HAS_TEST_HOOKS") = false;
+#endif
 }

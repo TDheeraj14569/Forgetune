@@ -19,6 +19,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "python")))
+sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
+from provenance import compute_code_source_sha256
 
 def compute_working_tree_fingerprint(root_dir: str) -> str:
     """Computes SHA-256 fingerprint of all working copy files (tracked + untracked source files). Fails closed if git is unavailable."""
@@ -193,9 +195,13 @@ def run_cpp_test_suite_step(step_name: str, python_exe: str, env: dict = None) -
     except (PermissionError, OSError) as e:
         err_str = str(e)
         if sys.platform == "win32" and ("4551" in err_str or isinstance(e, PermissionError)):
-            print(f"Standalone executable execution blocked by Windows SAC / App Control ({e}). Running in-process fallback via _forgetune_cpp...")
-            cmd = [python_exe, "-c", "import sys, forgetune._forgetune_cpp as cpp; sys.exit(cpp.run_cpp_test_suite())"]
-            return run_step(f"{step_name} (in-process fallback, SAC blocked)", cmd, env=env)
+            import forgetune._forgetune_cpp as _cpp_mod
+            if getattr(_cpp_mod, "HAS_TEST_HOOKS", False) and hasattr(_cpp_mod, "run_cpp_test_suite"):
+                print(f"Standalone executable execution blocked by Windows SAC / App Control ({e}). Running in-process fallback via _forgetune_cpp...")
+                cmd = [python_exe, "-c", "import sys, forgetune._forgetune_cpp as cpp; sys.exit(cpp.run_cpp_test_suite())"]
+                return run_step(f"{step_name} (in-process fallback, SAC blocked)", cmd, env=env)
+            print(f"[-] Standalone test binary blocked by SAC ({e}) and release extension has HAS_TEST_HOOKS=False. Rebuild with '--with-test-hooks' to enable in-process fallback.")
+            return False, "sac_policy_blocked", err_str, ""
         raise
 
 def clean_disposable_artifacts() -> bool:
@@ -395,10 +401,12 @@ def main():
     curr_rev = rev_p.stdout.strip() if rev_p.returncode == 0 else "unknown"
     curr_tree = tree_p.stdout.strip() if tree_p.returncode == 0 else "unknown"
     working_tree_sha = compute_working_tree_fingerprint(".")
+    code_source_sha = compute_code_source_sha256(".")
     if is_dirty:
         curr_tree += " (dirty working tree)"
     print(f"  Target Source Revision: {curr_rev}")
     print(f"  Git Index Tree Fingerprint: {curr_tree}")
+    print(f"  Code Source SHA-256:        {code_source_sha}")
     print(f"  Complete Working-Copy SHA-256: {working_tree_sha}")
 
     # 2. Purge disposable artifacts
@@ -607,6 +615,7 @@ def main():
         f"**Git Branch:** `{detected_branch}`",
         f"**Source Revision:** `{curr_rev}`",
         f"**Git Index Fingerprint:** `{curr_tree}`",
+        f"**Code Source SHA-256:** `{code_source_sha}` *(OS-independent SHA-256 of canonical code/build/test/CI files; reproducible without `.git`)*",
         f"**Pre-Report Source Tree SHA-256:** `{working_tree_sha}` *(Fingerprint of clean tracked source tree prior to report emission)*",
         f"**Verification Mode:** `{args.mode.upper()}`",
         f"**Final Status:** {final_status}",

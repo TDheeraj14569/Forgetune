@@ -31,6 +31,9 @@ def is_build_metadata_valid(meta_path: str) -> bool:
                     return False
             except ImportError:
                 pass
+        want_test_hooks = os.environ.get("FORGETUNE_BUILD_TEST_HOOKS", "").lower() in ("1", "true", "yes")
+        if bool(meta.get("test_hooks_enabled", False)) != want_test_hooks:
+            return False
         comp_path = meta.get("compiler_path")
         if comp_path:
             is_known_cmd = comp_path in ("zig", "clang", "gcc", "cl", "g++", "clang++")
@@ -80,7 +83,10 @@ class SmartBuildExt(build_ext):
             if os.path.isfile(build_script):
                 import subprocess
                 print("[setup.py] Compiling native extension via scripts/build_native.py...")
-                res = subprocess.run([sys.executable, build_script], capture_output=True, text=True)
+                cmd = [sys.executable, build_script]
+                if os.environ.get("FORGETUNE_BUILD_TEST_HOOKS", "").lower() in ("1", "true", "yes"):
+                    cmd.append("--with-test-hooks")
+                res = subprocess.run(cmd, capture_output=True, text=True)
                 if res.returncode != 0:
                     print(res.stdout)
                     print(res.stderr)

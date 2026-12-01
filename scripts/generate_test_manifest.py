@@ -17,6 +17,8 @@ import pytest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "python")))
+sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
+from provenance import compute_code_source_sha256
 
 class TestResultCollector:
     def __init__(self):
@@ -153,13 +155,22 @@ def main(argv=None):
     print("Running Pytest suite to generate authoritative manifest...")
     pytest_rc = pytest.main([cli_args.tests_dir, "-q", "--tb=line"], plugins=[collector])
 
-    # Run native C++ test suite dynamically in-process via _forgetune_cpp
+    # Run native C++ test suite dynamically in-process if test hooks are enabled,
+    # otherwise invoke the standalone native test suite binary with --json.
     from forgetune import _forgetune_cpp as cpp
     from forgetune.manifest import write_atomic_json
-    if not hasattr(cpp, "run_cpp_test_suite_detailed"):
-        raise RuntimeError("Detailed native test registry unavailable. Rebuild the native extension before generating the manifest.")
-
-    cpp_results = cpp.run_cpp_test_suite_detailed()
+    if getattr(cpp, "HAS_TEST_HOOKS", False) and hasattr(cpp, "run_cpp_test_suite_detailed"):
+        cpp_results = cpp.run_cpp_test_suite_detailed()
+    else:
+        exe_name = "forgetune_test_suite.exe" if sys.platform == "win32" else "forgetune_test_suite"
+        exe_path = os.path.join(root_dir, "bin", exe_name)
+        if not os.path.isfile(exe_path):
+            raise RuntimeError(f"Native C++ test suite binary not found at '{exe_path}'. Run scripts/build_native.py first.")
+        proc_cpp = subprocess.run([exe_path, "--json"], capture_output=True, text=True)
+        if proc_cpp.returncode != 0:
+            raise RuntimeError(f"Native C++ test suite exited with code {proc_cpp.returncode}: {proc_cpp.stderr or proc_cpp.stdout}")
+        raw_cpp = json.loads(proc_cpp.stdout)
+        cpp_results = [(item["name"], item.get("status") == "passed") for item in raw_cpp]
     cpp_test_cases = [
         {"name": name, "status": "passed" if passed else "failed"}
         for name, passed in cpp_results
@@ -235,6 +246,7 @@ def main(argv=None):
             "python_version": sys.version,
             "git_commit": git_sha,
             "git_branch": git_branch,
+            "code_source_sha256": compute_code_source_sha256(root_dir),
             "working_tree_clean": git_clean,
             "source_files_clean": source_clean,
             "dirty_files": dirty_files,

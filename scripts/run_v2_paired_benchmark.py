@@ -25,8 +25,10 @@ import torch
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "python")))
+sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 from examples.v2_small_cnn import SmallCNN
 from forgetune.runtime import NativeRuntime
+from provenance import compute_code_source_sha256
 
 def _compute_file_sha256(path: str) -> str:
     h = hashlib.sha256()
@@ -260,6 +262,7 @@ def render_paired_markdown_section(res_data: dict) -> str:
     n_blocks = meta["paired_blocks_count"]
     paired_run_id = meta["run_id"]
     paired_date_utc = meta["date_utc"]
+    code_sha = meta.get("code_source_sha256", "unknown")
     harness_sha = meta["benchmark_script_sha256"]
     git_clean = bool(meta["working_tree_clean"])
     source_clean = bool(meta["source_files_clean"])
@@ -385,6 +388,7 @@ def render_paired_markdown_section(res_data: dict) -> str:
 To mitigate sequential ordering effects in Model C at $B=64$, an interleaved {n_blocks}-block paired experiment was executed using a deterministic seeded balanced randomized order (seed=42, equal PT-first / FT-first allocation when balanced; randomization controls order confounding, though residual thermal or host-scheduling variance may remain):
 - **Experiment Run ID:** `{paired_run_id}`
 - **Execution Timestamp (UTC):** `{paired_date_utc}`
+- **Code Source SHA-256:** `{code_sha}`
 - **Harness SHA-256:** `{harness_sha}`
 - **Working Tree Clean:** `{'True' if git_clean else 'False'}` (Source clean: `{'True' if source_clean else 'False'}`)
 - **Evaluated Kernel Candidate:** Model C autotuned candidate `{cand_id}` (`{cand_opt}`)
@@ -772,6 +776,7 @@ def main():
             "compiler_sources_fingerprint": current_compiler_fp,
             "compiler_info": compiler_info,
             "git_commit": git_sha,
+            "code_source_sha256": compute_code_source_sha256(repo_root),
             "working_tree_clean": git_clean,
             "source_files_clean": source_clean,
             "dirty_files": dirty_files,

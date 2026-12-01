@@ -350,7 +350,13 @@ def emit_cpp_source(
         cmd.append("--fusion")
     if hasattr(ir_graph, "max_batch_size"):
         cmd.extend(["--max-batch-size", str(ir_graph.max_batch_size)])
-    subprocess.run(cmd, check=True)
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, text=True)
+    except FileNotFoundError as exc:
+        raise RuntimeError(f"ForgeTune CLI compiler executable not found at '{engine_exe}': {exc}") from exc
+    except subprocess.CalledProcessError as exc:
+        message = (exc.stderr or exc.stdout or str(exc)).strip()
+        raise RuntimeError(f"C++ CLI compiler failed: {message}") from exc
 
 
 def get_engine_executable() -> str:
@@ -810,6 +816,15 @@ def compile_model(
             manifest_data["provenance_hash"] = cand_provenance_hash
             manifest_data["compiler_fingerprint"] = _get_compiler_sources_fingerprint()
             manifest_data["platform"] = sys.platform
+            manifest_data["memory_plan"] = {
+                "arena_size_bytes": int(plan.arena_size_bytes),
+                "naive_size_bytes": int(plan.naive_size_bytes),
+                "peak_live_bytes": int(plan.peak_live_bytes),
+                "conv2d_scratch_bytes": int(plan.conv2d_scratch_bytes),
+                "total_workspace_bytes_per_thread": int(total_workspace_required),
+                "savings_percent": round(float(plan.savings_percent), 2),
+                "allocation_scope": "per_thread_arena_and_per_thread_conv2d_scratch",
+            }
             manifest_data["latest_note"] = "Root manifest describes latest compilation. Per-artifact manifests are saved alongside candidate artifacts."
             manifest_path = os.path.join(output_dir, "manifest.json")
             prov_manifest_path = os.path.join(output_dir, f"manifest_{cand_provenance_hash}.json")

@@ -11,7 +11,7 @@ To prevent synthetic speedup inflation or comparing disparate execution paths, F
 1. **Pure In-Kernel Execution (`forgetune_benchmark_kernel`):**
    - **Mechanism:** Implemented entirely in C++ inside the compiled shared library.
    - **Clock:** C++17 `std::chrono::steady_clock` with memory barriers (`__asm__ __volatile__("" : "+m"(*(float*)output) : : "memory");`).
-   - **Purpose:** Measures raw hardware compute latency of the generated C++ loop nest, cache residency, and SIMD execution. Bypasses Python interpreter overhead, argument marshalling, and ctypes call frames.
+   - **Purpose:** Measures raw hardware compute latency of the generated C++ loop nest, cache residency, and compiler-optimized scalar/auto-vectorized execution. Bypasses Python interpreter overhead, argument marshalling, and ctypes call frames.
    - **Autotuning Objective:** Autotuner candidates are ranked by this metric because it isolates genuine compiler code-generation differences from host Python noise.
 
 2. **End-to-End Native Inference (`CompiledModel.benchmark`):**

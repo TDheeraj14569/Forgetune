@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 from forgetune import compile_model, get_machine_metadata
 from forgetune.manifest import write_atomic_json
 from v2_verify_all import compute_working_tree_fingerprint, check_non_report_dirty
+from provenance import compute_code_source_sha256
 
 
 def _compute_source_tree_fingerprint(repo_root: str) -> str:
@@ -144,6 +145,7 @@ def run_benchmarks(allow_dirty: bool = False):
     working_tree_clean = (st_p.returncode == 0 and len(st_p.stdout.strip()) == 0)
     source_tree_fp = _compute_source_tree_fingerprint(repo_root)
     working_tree_fp = compute_working_tree_fingerprint(repo_root)
+    code_source_sha = compute_code_source_sha256(repo_root)
 
     machine_meta = get_machine_metadata()
     default_threads = torch.get_num_threads()
@@ -173,6 +175,7 @@ def run_benchmarks(allow_dirty: bool = False):
         "run_provenance": {
             "run_id": run_id,
             "git_commit": git_head,
+            "code_source_sha256": code_source_sha,
             "tree_fingerprint": source_tree_fp,
             "working_tree_fingerprint": working_tree_fp,
             "working_tree_clean": working_tree_clean,
@@ -361,6 +364,7 @@ def run_benchmarks(allow_dirty: bool = False):
         f"**Date:** {time.strftime('%Y-%m-%d %H:%M:%S')}",
         f"**Run ID:** `{run_id}`",
         f"**Git Commit:** `{git_head}`",
+        f"**Code Source SHA-256:** `{code_source_sha}`",
         f"**Source Tree Fingerprint:** `{source_tree_fp}`",
         f"**Working Tree Fingerprint:** `{working_tree_fp}`",
         f"**Working Tree Clean:** `{'True' if working_tree_clean else 'False'}` (Source clean: `{'True' if source_files_clean else 'False'}`)",

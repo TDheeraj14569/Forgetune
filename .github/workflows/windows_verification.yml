@@ -60,6 +60,8 @@ jobs:
           $env:PATH = "$PWD\.venv\Scripts;$env:PATH"
           python scripts/build_native.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -c "import forgetune._forgetune_cpp as c; assert not c.HAS_TEST_HOOKS and not hasattr(c, 'run_cpp_test_suite')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: 6. Verify Unsigned Dynamic DLL Loading & Parity via CI Probe
         shell: powershell

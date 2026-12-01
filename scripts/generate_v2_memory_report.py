@@ -45,15 +45,16 @@ def generate_memory_report():
         "",
         "In naive neural network execution, every intermediate activation tensor is assigned dedicated storage.",
         "ForgeTune v2.0 performs compile-time liveness interval analysis to determine non-overlapping activation lifetimes,",
-        "packing intermediate buffers into a single 64-byte cache-line aligned `thread_local` memory arena.",
-        "Across all three benchmark models, ForgeTune v2.0 achieves between **38.5% and 58.6% calculated intermediate-buffer storage reduction**.",
+        "packing intermediate graph activation buffers into a 64-byte cache-line aligned per-thread `AlignedArenaPool` (`arena_size_bytes`).",
+        "Padded `Conv2D` layers use an additional reusable per-thread scratch buffer (`conv2d_scratch_bytes` via `static thread_local std::vector<float> pad_buf_vec`).",
+        "Across activation tensors alone, ForgeTune v2.0 achieves between **38.5% and 58.6% calculated intermediate-buffer storage reduction**.",
         "",
         "---",
         "",
         "## 2. Memory Reduction Overview Table",
         "",
-        "| Model Name | Logical Tensors Reused | Physical Offset Slots | Unoptimized Naive Memory | Peak Live Intermediate Storage | Conv2D Scratch Storage | Total Reused Arena Memory | Storage Reduction vs Naive (%) |",
-        "|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|"
+        "| Model Name | Logical Tensors Reused | Physical Offset Slots | Unoptimized Naive Memory | Peak Live Activation Storage | Arena Size (`arena_size_bytes`) | Conv2D Scratch (`conv2d_scratch_bytes`) | Total Per-Thread Workspace | Arena Reduction vs Naive (%) |",
+        "|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|"
     ]
 
     for name, m, ex, max_b in models:
@@ -65,15 +66,17 @@ def generate_memory_report():
         peak_kb = plan.peak_live_bytes / 1024.0
         scratch_kb = plan.conv2d_scratch_bytes / 1024.0
         arena_kb = plan.arena_size_bytes / 1024.0
+        total_ws = plan.arena_size_bytes + plan.conv2d_scratch_bytes
+        total_ws_kb = total_ws / 1024.0
         savings = plan.savings_percent
         num_logical = len(plan.allocations)
         unique_slots = len(set(a.offset for a in plan.allocations.values()))
 
         scratch_str = f"{plan.conv2d_scratch_bytes:,} B ({scratch_kb:.1f} KB)" if plan.conv2d_scratch_bytes > 0 else "0 B"
         md_lines.append(
-            f"| **{name}** | {num_logical} tensors | {unique_slots} physical slots | {plan.naive_size_bytes:,} B ({naive_kb:.1f} KB) | {plan.peak_live_bytes:,} B ({peak_kb:.1f} KB) | {scratch_str} | {plan.arena_size_bytes:,} B ({arena_kb:.1f} KB) | **{savings:.1f}%** |"
+            f"| **{name}** | {num_logical} tensors | {unique_slots} physical slots | {plan.naive_size_bytes:,} B ({naive_kb:.1f} KB) | {plan.peak_live_bytes:,} B ({peak_kb:.1f} KB) | {plan.arena_size_bytes:,} B ({arena_kb:.1f} KB) | {scratch_str} | {total_ws:,} B ({total_ws_kb:.1f} KB) | **{savings:.1f}%** |"
         )
-        print(f"[+] {name}: naive={plan.naive_size_bytes:,} B, peak_live={plan.peak_live_bytes:,} B, arena={plan.arena_size_bytes:,} B ({savings:.1f}% savings)")
+        print(f"[+] {name}: naive={plan.naive_size_bytes:,} B, peak_live={plan.peak_live_bytes:,} B, arena={plan.arena_size_bytes:,} B, conv2d_scratch={plan.conv2d_scratch_bytes:,} B, total_workspace={total_ws:,} B ({savings:.1f}% savings)")
 
     md_lines.extend([
         "",
@@ -88,16 +91,18 @@ def generate_memory_report():
         g_cpp = cpp.json_to_graph(g_py.to_json())
         plan = planner.plan(g_cpp, max_b)
         unique_slots = len(set(a.offset for a in plan.allocations.values()))
+        total_ws = plan.arena_size_bytes + plan.conv2d_scratch_bytes
 
         md_lines.extend([
             f"### {name}",
             f"- **Logical Intermediate Tensors:** {len(plan.allocations)}",
             f"- **Physical Reusable Arena Slots:** {unique_slots}",
             f"- **Unoptimized Intermediate Storage:** {plan.naive_size_bytes:,} bytes",
-            f"- **Peak Live Intermediate Storage:** {plan.peak_live_bytes:,} bytes",
-            f"- **Conv2D Padding Scratch Storage:** {plan.conv2d_scratch_bytes:,} bytes",
-            f"- **Total Reused Arena Size:** {plan.arena_size_bytes:,} bytes",
-            f"- **Net Savings:** {plan.naive_size_bytes - plan.arena_size_bytes:,} bytes ({plan.savings_percent:.1f}%)",
+            f"- **Peak Live Activation Storage:** {plan.peak_live_bytes:,} bytes",
+            f"- **Activation Arena Size (`arena_size_bytes`):** {plan.arena_size_bytes:,} bytes",
+            f"- **Conv2D Padding Scratch (`conv2d_scratch_bytes`):** {plan.conv2d_scratch_bytes:,} bytes",
+            f"- **Total Per-Thread Workspace (`arena + conv2d_scratch`):** {total_ws:,} bytes",
+            f"- **Activation Arena Savings vs Naive:** {plan.naive_size_bytes - plan.arena_size_bytes:,} bytes ({plan.savings_percent:.1f}%)",
             "",
             "| Node ID | Liveness Interval [Birth, Death] | Buffer Size (Bytes) | Arena Offset (64B Aligned) | Reused Spatial Slot |",
             "|:---:|:---:|:---:|:---:|:---:|"
@@ -126,6 +131,7 @@ def generate_memory_report():
         "3. **Thread-Safety & Re-Entrant Leasing (D2):** Storage is managed by `AlignedArenaPool` with thread-local pool instances and RAII `AlignedArenaPool::Lease`. Concurrent OS threads execute in total isolation without lock contention. Furthermore, nested or recursive same-thread calls safely lease independent arena blocks from the pool, eliminating same-thread re-entrancy memory corruption.",
         "4. **Stack Overflow Mitigation:** On Windows environments with 1MB default thread stack limits, large convolutional feature maps at $B=128$ (exceeding 900 KB) would trigger `STATUS_STACK_OVERFLOW`. The heap-backed `AlignedArenaPool` completely eliminates stack allocation risks.",
         "5. **Zero Arena Payload Allocations and Zero Pool Growth during Warmed Steady-State Inference (D3):** Sizing the arena pool to $B_{max}=128$ capacity during initial warm-up ensures that all subsequent dynamic batch invocations ($B \\in [1, 128]$) perform zero arena payload allocations and zero pool container growth during steady-state execution.",
+        "6. **Separate Per-Thread Conv2D Padding Scratch (`conv2d_scratch_bytes`) & Multi-Thread Accounting:** Padded `Conv2D` layers (`pad_h > 0 || pad_w > 0`) allocate a separate reusable `static thread_local std::vector<float> pad_buf_vec` sized to `C_in * H_pad * W_pad * sizeof(float)` outside `AlignedArenaPool` (e.g., `3,600` bytes on Model C alongside the `524,288` byte arena, yielding `527,888` bytes total per-thread workspace). Once initialized on first call for a worker thread, `pad_buf_vec` is retained and zero-reset in place across steady-state invocations. Under `N` concurrent worker threads, each thread retains its own arena block and Conv2D scratch buffer, so total concurrent runtime workspace scales as `N * (arena_size_bytes + conv2d_scratch_bytes)`.",
         ""
     ])
 
