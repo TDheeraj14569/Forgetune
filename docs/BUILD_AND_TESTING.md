@@ -60,9 +60,15 @@ This automatically compiles:
 # or .\bin\forgetune_test_suite.exe on Windows
 ```
 
-### 4.2 Full Python Test Suite (320 Tests)
+### 4.2 Full Python Test Suite (324 Tests)
 ```bash
 python -m pytest -v tests/
+```
+Note: By default, `scripts/build_native.py` compiles `_forgetune_cpp` in release mode without embedded test hooks (`HAS_TEST_HOOKS=False`), and `pytest` automatically validates the standalone `bin/forgetune_test_suite` binary with `--json`. Passing `--with-test-hooks` builds the optional in-process test bridge into `_forgetune_cpp`.
+
+### 4.3 Git-less Source Provenance Check
+```bash
+python scripts/verify_provenance.py
 ```
 
 ### 4.3 Focused Acceptance Suites
