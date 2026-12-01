@@ -1,27 +1,27 @@
 {
   "metadata": {
-    "timestamp": "2026-11-30T17:59:31Z",
+    "timestamp": "2026-12-01T16:59:57Z",
     "os_platform": "win32",
     "python_version": "3.12.14 (main, Aug 14 2026, 15:40:22) [MSC v.1944 64 bit (AMD64)]",
-    "git_commit": "3b7ec8143e161cebb523670d43946e7977161ff3",
+    "git_commit": "04ee23ae465698b2c9fe831894170d09499ad2a9",
     "git_branch": "v2.0-dev",
     "working_tree_clean": true,
     "source_files_clean": true,
     "dirty_files": [],
-    "harness_description": "ForgeTune Authoritative Test Manifest (313 collected pytest items + 13 native C++ unit tests)"
+    "harness_description": "ForgeTune Authoritative Test Manifest (320 collected pytest items + 13 native C++ unit tests)"
   },
   "summary": {
-    "total_python_tests_collected": 313,
-    "total_python_tests_executed": 313,
-    "python_passed": 313,
+    "total_python_tests_collected": 320,
+    "total_python_tests_executed": 320,
+    "python_passed": 320,
     "python_skipped": 0,
     "python_failed": 0,
     "python_error": 0,
     "python_collection_error": 0,
     "native_cpp_tests": 13,
     "native_cpp_passed": 13,
-    "total_tests_available": 326,
-    "total_passing": 326,
+    "total_tests_available": 333,
+    "total_passing": 333,
     "total_blocked_by_sac": 0,
     "pytest_return_code": 0
   },
@@ -741,6 +741,27 @@
       "outcome": "passed"
     },
     "tests/correctness/test_audit_regressions.py::test_manifest_atomic_cleanup_and_non_dict_rejection": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_rank4_pytorch_right_aligned_broadcast_differential": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_autotuner_fusion_mode_metadata_and_force_fusion_report": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_autotuner_per_batch_e2e_degradation_safeguard": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_tuning_batch_sizes_guards_and_memory_cap": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_ir_operator_alias_canonicalization": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_paired_benchmark_zero_variance_and_conditional_narrative": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_manifest_reconciliation_clean_build_and_bench_helpers": {
       "outcome": "passed"
     },
     "tests/correctness/test_differential.py::test_full_differential_hierarchy": {
