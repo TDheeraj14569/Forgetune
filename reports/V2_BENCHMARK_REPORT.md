@@ -1,11 +1,11 @@
 # FORGETUNE V2.0 — BENCHMARK EVALUATION REPORT
 
-**Date:** 2026-12-03 14:23:33
-**Run ID:** `v2-bench-1796287913-110471a7`
-**Git Commit:** `110471a75d53fb4936e35b99a6f2534256dded27`
-**Code Source SHA-256:** `ca096636f06750a6023edcebf272b6e865113197eb8e2706143ee01d842ec270`
-**Source Tree Fingerprint:** `61de4dc1d4a14f88074c038fc2741d7f9ed4b8cb735e4e80cb9bcde76af2df5f`
-**Working Tree Fingerprint:** `99c0d033847be0225a4c2d0bdb5429aa43fb77c654b29d9eafa49b7d83f1bf26`
+**Date:** 2026-12-03 15:22:15
+**Run ID:** `v2-bench-1796291439-01fe1d5f`
+**Git Commit:** `01fe1d5f20ea098f5b42c5aa46b79d8c3aa33256`
+**Code Source SHA-256:** `c9542e00835d58affbc9277f93377a09a2036a95cda86aa8d5145dc1f661260c`
+**Source Tree Fingerprint:** `bbad06e7129e05cd3ee8093873f8f977acf3072f56d9370ede8851d0047d1700`
+**Working Tree Fingerprint:** `22b6df6920bee31f3f92c996353c09abb54315d7dca9894a6d21efe5ba5e4061`
 **Working Tree Clean:** `False` (Source clean: `True`)
 **Host Platform:** Windows 11 (AMD64)
 **Processor:** AMD64 Family 25 Model 117 Stepping 2, AuthenticAMD
@@ -27,34 +27,34 @@ ForgeTune v2.0 introduces ahead-of-time C++ code generation, operator fusion (`C
 
 ## 2. Multi-Model Benchmark Data
 
-### Model A (Dynamic TinyMLP) (Selected: `fused_ikj`, Cost: 10.14s) — *Autotuner selected `fused_ikj` over `baseline`*
+### Model A (Dynamic TinyMLP) (Selected: `fused_ikj`, Cost: 8.89s) — *Autotuner selected `fused_ikj` over `baseline`*
 | Batch Size ($B$) | PyTorch Eager (8 threads) (μs) | PyTorch Eager (1 thread) (μs) | ForgeTune E2E (μs) | **Genuine E2E Speedup (8 threads)** | **Controlled E2E Speedup (1 thread)** | Baseline C++ Kernel (μs) | Candidate Kernel (μs) | Selected Implementation Kernel (μs) | Candidate Speedup | **Genuine Kernel Opt Speedup** | E2E - Kernel Residual (μs) | Diagnostic Ratio (Non-equiv)* |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| 1 | 25.90 | 35.70 | 9.20 | **2.82x** | **3.88x** | 0.315 | 0.114 | 0.114 | 2.76x | **2.76x** | 9.09 | 227.2x* |
-| 4 | 53.70 | 38.50 | 9.70 | **5.54x** | **3.97x** | 1.147 | 0.443 | 0.443 | 2.59x | **2.59x** | 9.26 | 121.2x* |
-| 16 | 47.50 | 40.80 | 10.90 | **4.36x** | **3.74x** | 4.580 | 1.705 | 1.705 | 2.69x | **2.69x** | 9.20 | 27.9x* |
-| 64 | 56.40 | 53.30 | 11.50 | **4.90x** | **4.63x** | 13.262 | 4.938 | 4.938 | 2.69x | **2.69x** | 6.56 | 11.4x* |
+| 1 | 35.90 | 35.90 | 9.10 | **3.95x** | **3.95x** | 0.312 | 0.138 | 0.138 | 2.26x | **2.26x** | 8.96 | 260.1x* |
+| 4 | 43.95 | 37.80 | 9.30 | **4.73x** | **4.06x** | 1.139 | 0.447 | 0.447 | 2.55x | **2.55x** | 8.85 | 98.3x* |
+| 16 | 44.80 | 39.50 | 10.70 | **4.19x** | **3.69x** | 4.466 | 1.728 | 1.728 | 2.58x | **2.58x** | 8.97 | 25.9x* |
+| 64 | 50.80 | 45.10 | 15.90 | **3.19x** | **2.84x** | 17.684 | 6.718 | 6.718 | 2.63x | **2.63x** | 9.18 | 7.6x* |
 
-### Model B (Residual MLP) (Selected: `baseline_naive`, Cost: 5.91s) — *Baseline retained by autotuner (<5% candidate performance difference)*
+### Model B (Residual MLP) (Selected: `fused_ikj`, Cost: 6.38s) — *Autotuner selected `fused_ikj` over `baseline`*
 | Batch Size ($B$) | PyTorch Eager (8 threads) (μs) | PyTorch Eager (1 thread) (μs) | ForgeTune E2E (μs) | **Genuine E2E Speedup (8 threads)** | **Controlled E2E Speedup (1 thread)** | Baseline C++ Kernel (μs) | Candidate Kernel (μs) | Selected Implementation Kernel (μs) | Candidate Speedup | **Genuine Kernel Opt Speedup** | E2E - Kernel Residual (μs) | Diagnostic Ratio (Non-equiv)* |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| 1 | 60.10 | 59.75 | 9.20 | **6.53x** | **6.49x** | 0.131 | 0.131 | 0.131 | 1.00x | **1.00x** | 9.07 | 458.8x* |
-| 4 | 62.50 | 68.25 | 10.10 | **6.19x** | **6.76x** | 0.386 | 0.387 | 0.386 | 1.00x | **1.00x** | 9.71 | 161.9x* |
-| 16 | 64.50 | 64.60 | 10.60 | **6.08x** | **6.09x** | 1.047 | 1.049 | 1.047 | 1.00x | **1.00x** | 9.55 | 61.6x* |
-| 64 | 56.10 | 49.60 | 10.60 | **5.29x** | **4.68x** | 4.276 | 4.318 | 4.276 | 0.99x | **1.00x** | 6.32 | 13.1x* |
+| 1 | 60.30 | 60.65 | 9.00 | **6.70x** | **6.74x** | 0.131 | 0.129 | 0.129 | 1.02x | **1.02x** | 8.87 | 467.4x* |
+| 4 | 62.90 | 63.45 | 9.30 | **6.76x** | **6.82x** | 0.387 | 0.370 | 0.370 | 1.05x | **1.05x** | 8.93 | 170.0x* |
+| 16 | 64.70 | 64.40 | 10.40 | **6.22x** | **6.19x** | 1.465 | 1.358 | 1.358 | 1.08x | **1.08x** | 9.04 | 47.6x* |
+| 64 | 78.90 | 69.10 | 14.60 | **5.40x** | **4.73x** | 5.700 | 5.406 | 5.406 | 1.05x | **1.05x** | 9.19 | 14.6x* |
 
 > [!NOTE]
 > **Empirical Observation on Model B Across Dynamic Batch Sizes:**
-> The autotuner evaluates candidate performance across the entire dynamic batch workload ($B \in \{1, 4, 16, 64\}$). For $B=1$ (1.00\text{x}), $B=16$ (1.00\text{x}), and $B=64$ (1.00\text{x}), the selected candidate provides parity or acceleration over the baseline. For $B=4$, the selected kernel (0.386\ \mu\text{s}) operates at 1.00\text{x} vs baseline (0.386\ \mu\text{s}).
-> Across all batch sizes, single-threaded ForgeTune post-staging inference achieves substantial acceleration over framework eager execution (e.g., at $B=64$, ForgeTune E2E of 10.60\ \mu\text{s} vs PyTorch 1-thread 49.60\ \mu\text{s} [4.68\text{x}] and 8-thread 56.10\ \mu\text{s} [5.29\text{x}]) by eliminating framework runtime dispatch and memory allocation overhead.
+> The autotuner evaluates candidate performance across the entire dynamic batch workload ($B \in \{1, 4, 16, 64\}$). For $B=1$ (1.02\text{x}), $B=16$ (1.08\text{x}), and $B=64$ (1.05\text{x}), the selected candidate provides parity or acceleration over the baseline. For $B=4$, the selected kernel (0.370\ \mu\text{s}) operates at 1.05\text{x} vs baseline (0.387\ \mu\text{s}).
+> Across all batch sizes, single-threaded ForgeTune post-staging inference achieves substantial acceleration over framework eager execution (e.g., at $B=64$, ForgeTune E2E of 14.60\ \mu\text{s} vs PyTorch 1-thread 69.10\ \mu\text{s} [4.73\text{x}] and 8-thread 78.90\ \mu\text{s} [5.40\text{x}]) by eliminating framework runtime dispatch and memory allocation overhead.
 
-### Model C (Small CNN) (Selected: `fused_ikj`, Cost: 67.63s) — *Autotuner selected `fused_ikj` over `baseline`*
+### Model C (Small CNN) (Selected: `fused_ikj`, Cost: 69.01s) — *Autotuner selected `fused_ikj` over `baseline`*
 | Batch Size ($B$) | PyTorch Eager (8 threads) (μs) | PyTorch Eager (1 thread) (μs) | ForgeTune E2E (μs) | **Genuine E2E Speedup (8 threads)** | **Controlled E2E Speedup (1 thread)** | Baseline C++ Kernel (μs) | Candidate Kernel (μs) | Selected Implementation Kernel (μs) | Candidate Speedup | **Genuine Kernel Opt Speedup** | E2E - Kernel Residual (μs) | Diagnostic Ratio (Non-equiv)* |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| 1 | 71.90 | 87.60 | 16.50 | **4.36x** | **5.31x** | 9.078 | 5.379 | 5.379 | 1.69x | **1.69x** | 11.12 | 13.4x* |
-| 4 | 252.80 | 302.60 | 34.30 | **7.37x** | **8.82x** | 33.825 | 23.784 | 23.784 | 1.42x | **1.42x** | 10.52 | 10.6x* |
-| 16 | 246.80 | 248.95 | 101.70 | **2.43x** | **2.45x** | 109.989 | 72.890 | 72.890 | 1.51x | **1.51x** | 28.81 | 3.4x* |
-| 64 | 384.60 | 439.73 | 372.90 | **1.03x** | **1.18x** | 465.110 | 341.340 | 341.340 | 1.36x | **1.36x** | 31.56 | 1.1x* |
+| 1 | 71.25 | 65.35 | 11.50 | **6.20x** | **5.68x** | 7.804 | 5.369 | 5.369 | 1.45x | **1.45x** | 6.13 | 13.3x* |
+| 4 | 358.55 | 307.85 | 35.05 | **10.23x** | **8.78x** | 31.411 | 20.772 | 20.772 | 1.51x | **1.51x** | 14.28 | 17.3x* |
+| 16 | 341.30 | 330.55 | 101.60 | **3.36x** | **3.25x** | 112.301 | 72.197 | 72.197 | 1.56x | **1.56x** | 29.40 | 4.7x* |
+| 64 | 392.68 | 447.57 | 373.40 | **1.05x** | **1.20x** | 472.300 | 347.110 | 347.110 | 1.36x | **1.36x** | 26.29 | 1.1x* |
 
 ### Model C at $B=64$ Statistical Distribution Analysis (30 Independent Sample Batches)
 
@@ -62,18 +62,18 @@ To rigorously verify Model C performance at batch size $B=64$, 30 independent sa
 
 | Execution Boundary | Median (μs) | Mean (μs) | Std Dev (μs) | IQR (μs) | Min (μs) | Max (μs) | 5th Pct (μs) | 95th Pct (μs) |
 |:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **PyTorch Eager (8 threads)** | 384.60 | 367.86 | 34.88 | 61.34 | 301.20 | 411.50 | 307.06 | 404.35 |
-| **PyTorch Eager (1 thread)** | 439.73 | 405.78 | 45.02 | 89.18 | 335.95 | 452.95 | 340.59 | 451.23 |
-| **ForgeTune Python E2E** | 372.90 | 343.98 | 40.42 | 79.81 | 281.90 | 374.65 | 282.17 | 374.19 |
-| **ForgeTune Baseline Native Kernel** | 465.11 | 463.22 | 12.82 | 9.55 | 426.65 | 491.53 | 439.86 | 479.03 |
-| **ForgeTune Selected Native Kernel (`fused_ikj`)** | 341.34 | 338.93 | 18.02 | 23.04 | 293.22 | 362.70 | 307.89 | 362.21 |
-| **E2E - Kernel Residual** | 12.62 | 5.05 | 38.65 | 62.68 | -78.57 | 61.45 | -66.56 | 57.81 |
+| **PyTorch Eager (8 threads)** | 392.68 | 387.81 | 25.88 | 9.46 | 309.60 | 435.85 | 327.94 | 418.31 |
+| **PyTorch Eager (1 thread)** | 447.57 | 437.65 | 37.18 | 12.43 | 335.15 | 522.95 | 347.70 | 465.61 |
+| **ForgeTune Python E2E** | 373.40 | 344.28 | 41.94 | 86.69 | 281.95 | 376.40 | 282.31 | 375.26 |
+| **ForgeTune Baseline Native Kernel** | 472.30 | 471.21 | 10.72 | 13.84 | 444.82 | 490.32 | 453.47 | 489.08 |
+| **ForgeTune Selected Native Kernel (`fused_ikj`)** | 347.11 | 337.26 | 23.09 | 39.01 | 286.01 | 365.09 | 298.93 | 364.08 |
+| **E2E - Kernel Residual** | 14.25 | 7.03 | 37.37 | 45.21 | -69.81 | 74.00 | -60.70 | 62.87 |
 
 **Residual Analysis ($t_{e2e} - t_{kernel}$):**
-- Median residual is 12.62 μs.
+- Median residual is 14.25 μs.
 - The residual represents Python interpreter overhead, NumPy contiguous buffer conversion (`np.ascontiguousarray`), ctypes function argument wrapping, and dynamic batch shape checking.
-- In pure single-threaded native execution without Python framework overhead, the ForgeTune selected native kernel (`fused_ikj`) executes at **341.34 μs**, achieving 1.29x speedup over single-threaded PyTorch E2E (439.73 μs).
-- At the Python E2E level, single-threaded ForgeTune (372.90 μs) achieves 1.03x speedup vs 8-threaded PyTorch (384.60 μs) and 1.18x vs single-threaded PyTorch (439.73 μs).
+- In pure single-threaded native execution without Python framework overhead, the ForgeTune selected native kernel (`fused_ikj`) executes at **347.11 μs**, achieving 1.29x speedup over single-threaded PyTorch E2E (447.57 μs).
+- At the Python E2E level, single-threaded ForgeTune (373.40 μs) achieves 1.05x speedup vs 8-threaded PyTorch (392.68 μs) and 1.20x vs single-threaded PyTorch (447.57 μs).
 
 ---
 
@@ -90,35 +90,35 @@ To rigorously verify Model C performance at batch size $B=64$, 30 independent sa
 ## 4. Statistically Rigorous Paired Hypothesis Testing ($N=100$ Blocks)
 
 To mitigate sequential ordering effects in Model C at $B=64$, an interleaved 100-block paired experiment was executed using a deterministic seeded balanced randomized order (seed=42, equal PT-first / FT-first allocation when balanced; randomization controls order confounding, though residual thermal or host-scheduling variance may remain):
-- **Experiment Run ID:** `781e01ba-6f00-4f23-a381-6fd4805eda76`
-- **Execution Timestamp (UTC):** `2026-12-03T08:55:05Z`
-- **Code Source SHA-256:** `ca096636f06750a6023edcebf272b6e865113197eb8e2706143ee01d842ec270`
+- **Experiment Run ID:** `f77deff3-b944-4491-854e-ebb3e07f9659`
+- **Execution Timestamp (UTC):** `2026-12-03T09:52:29Z`
+- **Code Source SHA-256:** `c9542e00835d58affbc9277f93377a09a2036a95cda86aa8d5145dc1f661260c`
 - **Harness SHA-256:** `0701b72cce0b47427492c9a77b178e8fccd023f2a1115f8704004720facb8675`
 - **Working Tree Clean:** `False` (Source clean: `True`)
-- **Evaluated Kernel Candidate:** Model C autotuned candidate `loop_ikj` (`-O2`)
+- **Evaluated Kernel Candidate:** Model C autotuned candidate `fused_ikj` (`-O2`)
 - **Timing Boundary:** Post-staging inference-call latency (excludes initial PyTorch-to-NumPy tensor input staging; includes native runtime shape validation, contiguous-array handling [direct pointer pass-through for contiguous CPU NumPy arrays with contiguous-buffer conversion fallback when required], output buffer allocation, and native kernel invocation).
-- **PyTorch 1-Thread E2E Median:** $353.85\ \mu\text{s}$
-- **ForgeTune E2E Median:** $303.77\ \mu\text{s}$
-- **Mean Paired Difference ($\bar{d} = t_{PT1} - t_{FT}$):** $+56.33\ \mu\text{s}$ (ForgeTune faster)
-- **Median Paired Difference:** $+47.68\ \mu\text{s}$
-- **Sample Standard Deviation ($s_d$):** $39.56\ \mu\text{s}$ ($df = 99$, difference IQR = $15.34\ \mu\text{s}$)
-- **Autocorrelation (Lag-1 $\rho_1$):** $+0.1582$ (moderate serial correlation in time-ordered measurements)
+- **PyTorch 1-Thread E2E Median:** $357.98\ \mu\text{s}$
+- **ForgeTune E2E Median:** $285.00\ \mu\text{s}$
+- **Mean Paired Difference ($\bar{d} = t_{PT1} - t_{FT}$):** $+88.69\ \mu\text{s}$ (ForgeTune faster)
+- **Median Paired Difference:** $+64.85\ \mu\text{s}$
+- **Sample Standard Deviation ($s_d$):** $66.32\ \mu\text{s}$ ($df = 99$, difference IQR = $35.14\ \mu\text{s}$)
+- **Autocorrelation (Lag-1 $\rho_1$):** $-0.1190$ (moderate serial correlation in time-ordered measurements)
 
 ### Autocorrelation-Adjusted Statistical Inference
 
-Because lag-1 paired differences exhibit moderate autocorrelation ($\rho_1 = +0.1582$), standard errors and confidence intervals are reported for both classical IID inference and serial-correlation-robust procedures:
+Because lag-1 paired differences exhibit moderate autocorrelation ($\rho_1 = -0.1190$), standard errors and confidence intervals are reported for both classical IID inference and serial-correlation-robust procedures:
 
 | Inference Procedure | Standard Error ($SE$) | 90% Confidence Interval | 95% Confidence Interval | Non-Inferiority Statistic ($t_{NI}$) | Non-Inferiority $p$-value | Decision |
 |:---|:---:|:---:|:---:|:---:|:---:|:---:|
-| **Classical IID Student's t** | $3.96\ \mu\text{s}$ | $[+49.76,\; +62.89]\ \mu\text{s}$ | $[+48.48,\; +64.18]\ \mu\text{s}$ | $t = 18.71$ | $p = 1.41e-34$ | **PASS** |
-| **Newey–West HAC (Lag 1)** | $4.24\ \mu\text{s}$ | $[+49.29,\; +63.36]\ \mu\text{s}$ | $[+47.92,\; +64.73]\ \mu\text{s}$ | $t = 17.47$ | $p = 2.59e-32$ | **PASS** |
-| **Newey–West HAC (Lag 2)** | $4.29\ \mu\text{s}$ | $[+49.20,\; +63.45]\ \mu\text{s}$ | $[+47.81,\; +64.84]\ \mu\text{s}$ | $t = 17.26$ | $p = 6.59e-32$ | **PASS** |
-| **Newey–West HAC (Lag 4, Primary)** | **$4.45\ \mu\text{s}** | **$[+48.94,\; +63.71]\ \mu\text{s}** | **$[+47.50,\; +65.15]\ \mu\text{s}** | **$t = 16.64$** | **$p = 9.70e-31$** | **PASS** |
-| **Newey–West HAC (Lag 10)** | $4.98\ \mu\text{s}$ | $[+48.06,\; +64.59]\ \mu\text{s}$ | $[+46.45,\; +66.21]\ \mu\text{s}$ | $t = 14.87$ | $p = 2.89e-27$ | **PASS** |
-| **Moving-Block Bootstrap ($b=4$)** | — | $[+49.13,\; +62.91]\ \mu\text{s}$ | $[+48.07,\; +64.59]\ \mu\text{s}$ | — | — | **PASS** |
+| **Classical IID Student's t** | $6.63\ \mu\text{s}$ | $[+77.68,\; +99.71]\ \mu\text{s}$ | $[+75.53,\; +101.85]\ \mu\text{s}$ | $t = 16.07$ | $p = 1.20e-29$ | **PASS** |
+| **Newey–West HAC (Lag 1)** | $6.19\ \mu\text{s}$ | $[+78.41,\; +98.98]\ \mu\text{s}$ | $[+76.40,\; +100.98]\ \mu\text{s}$ | $t = 17.21$ | $p = 8.03e-32$ | **PASS** |
+| **Newey–West HAC (Lag 2)** | $6.34\ \mu\text{s}$ | $[+78.17,\; +99.22]\ \mu\text{s}$ | $[+76.12,\; +101.27]\ \mu\text{s}$ | $t = 16.82$ | $p = 4.43e-31$ | **PASS** |
+| **Newey–West HAC (Lag 4, Primary)** | **$6.34\ \mu\text{s}** | **$[+78.17,\; +99.22]\ \mu\text{s}** | **$[+76.12,\; +101.27]\ \mu\text{s}** | **$t = 16.82$** | **$p = 4.44e-31$** | **PASS** |
+| **Newey–West HAC (Lag 10)** | $7.20\ \mu\text{s}$ | $[+76.74,\; +100.64]\ \mu\text{s}$ | $[+74.41,\; +102.97]\ \mu\text{s}$ | $t = 14.81$ | $p = 3.70e-27$ | **PASS** |
+| **Moving-Block Bootstrap ($b=4$)** | — | $[+79.51,\; +100.00]\ \mu\text{s}$ | $[+77.85,\; +102.39]\ \mu\text{s}$ | — | — | **PASS** |
 
-- **One-Sided Non-Inferiority Conclusion:** **DEMONSTRATED (PASS).** Under both the classical IID model ($t_{NI} = 18.71$, $p = 1.41e-34$) and the primary Newey-West HAC model ($t_{NI, HAC} = 16.64$, $p = 9.70e-31$), the 90% CI lower bound exceeds $-\delta = -17.69\ \mu\text{s}$, certifying non-inferiority.
-- **Two-Sided TOST Equivalence ($[-\delta, +\delta] = [-17.69, +17.69]\ \mu\text{s}$):** **NOT EQUIVALENT (ForgeTune faster beyond margin).** Equivalence is rejected strictly because ForgeTune outperforms PyTorch 1T (HAC $90\%\ \text{CI} = [+48.94, +63.71]\ \mu\text{s}$ lies entirely above $+17.69\ \mu\text{s}$), rather than due to high variance or performance inferiority.
+- **One-Sided Non-Inferiority Conclusion:** **DEMONSTRATED (PASS).** Under both the classical IID model ($t_{NI} = 16.07$, $p = 1.20e-29$) and the primary Newey-West HAC model ($t_{NI, HAC} = 16.82$, $p = 4.44e-31$), the 90% CI lower bound exceeds $-\delta = -17.90\ \mu\text{s}$, certifying non-inferiority.
+- **Two-Sided TOST Equivalence ($[-\delta, +\delta] = [-17.90, +17.90]\ \mu\text{s}$):** **NOT EQUIVALENT (ForgeTune faster beyond margin).** Equivalence is rejected strictly because ForgeTune outperforms PyTorch 1T (HAC $90\%\ \text{CI} = [+78.17, +99.22]\ \mu\text{s}$ lies entirely above $+17.90\ \mu\text{s}$), rather than due to high variance or performance inferiority.
 - **Moving-Block Bootstrap ($b=4$, $B=10,000$ resamples):**
-  - Mean Difference 95% CI: $[+48.07\ \mu\text{s},\; +64.59\ \mu\text{s}]$
-  - Median Difference 95% CI: $[+46.30\ \mu\text{s},\; +51.95\ \mu\text{s}]$
+  - Mean Difference 95% CI: $[+77.85\ \mu\text{s},\; +102.39\ \mu\text{s}]$
+  - Median Difference 95% CI: $[+61.50\ \mu\text{s},\; +74.45\ \mu\text{s}]$
