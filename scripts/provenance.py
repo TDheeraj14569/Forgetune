@@ -16,7 +16,7 @@ CODE_ROOT_EXACT = ("CMakeLists.txt", "pyproject.toml", "setup.py")
 EXCLUDED_DIR_NAMES = {"__pycache__", ".git", ".pytest_cache", ".venv", "bin", "build"}
 EXCLUDED_SUFFIXES = (
     ".pyc", ".pyo", ".pyd", ".so", ".dll", ".exe", ".o", ".obj", ".a", ".lib",
-    ".zip", ".build_meta.json",
+    ".pdb", ".exp", ".ilk", ".idb", ".zip", ".build_meta.json",
 )
 
 
@@ -38,7 +38,10 @@ def iter_code_source_files(root_dir: str) -> List[str]:
         if not os.path.isdir(sub_abs):
             continue
         for cur_root, dirs, files in os.walk(sub_abs):
-            dirs[:] = sorted(d for d in dirs if d not in EXCLUDED_DIR_NAMES and not d.endswith(".egg-info"))
+            dirs[:] = sorted(
+                d for d in dirs
+                if d not in EXCLUDED_DIR_NAMES and not d.endswith((".egg-info", ".dSYM"))
+            )
             for fn in sorted(files):
                 if fn.endswith(EXCLUDED_SUFFIXES):
                     continue

@@ -26,7 +26,7 @@ def main():
     # Exclude binaries, archives, or duplicate text dumps if accidentally present
     valid_files = []
     for f in tracked_files:
-        if f == legacy_txt or f.endswith((".zip", ".exe", ".dll", ".pyd", ".obj", ".o", ".a", ".lib")):
+        if f == legacy_txt or f.endswith((".zip", ".exe", ".dll", ".pyd", ".so", ".obj", ".o", ".a", ".lib", ".pdb", ".exp", ".ilk", ".idb")):
             continue
         if os.path.isfile(f):
             valid_files.append(f)

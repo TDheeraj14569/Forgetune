@@ -4508,6 +4508,14 @@ def test_gitless_provenance_hashing_and_tamper_detection(tmp_path):
     sha_crlf = compute_code_source_sha256(str(tmp_path))
     assert sha_lf == sha_crlf
 
+    # Built native extension artifacts (including Windows .pdb/.exp/.ilk debug files)
+    # must never alter source provenance across OSes or unpacked git-less archives.
+    pkg_dir = tmp_path / "python" / "forgetune"
+    pkg_dir.mkdir(parents=True)
+    for art in ("_forgetune_cpp.pyd", "_forgetune_cpp.so", "_forgetune_cpp.pdb", "_forgetune_cpp.exp", "_forgetune_cpp.ilk", "_forgetune_cpp.build_meta.json"):
+        (pkg_dir / art).write_bytes(b"\x00binary-artifact")
+    assert compute_code_source_sha256(str(tmp_path)) == sha_lf
+
     (rep_dir / "v2_benchmark_report.json").write_text(json.dumps({"run_provenance": {"code_source_sha256": sha_lf}}), encoding="utf-8")
     (rep_dir / "v2_paired_b64_benchmark_data.json").write_text(json.dumps({"metadata": {"code_source_sha256": sha_lf}}), encoding="utf-8")
     (rep_dir / "v2_test_manifest.json").write_text(json.dumps({"metadata": {"code_source_sha256": sha_lf}}), encoding="utf-8")
