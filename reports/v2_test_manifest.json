@@ -1,27 +1,28 @@
 {
   "metadata": {
-    "timestamp": "2026-12-01T16:59:57Z",
+    "timestamp": "2026-12-01T19:39:08Z",
     "os_platform": "win32",
     "python_version": "3.12.14 (main, Aug 14 2026, 15:40:22) [MSC v.1944 64 bit (AMD64)]",
-    "git_commit": "04ee23ae465698b2c9fe831894170d09499ad2a9",
+    "git_commit": "bb9df048367ffa7c4ca2b182a9c299fd2a6d968c",
     "git_branch": "v2.0-dev",
+    "code_source_sha256": "37d6b38f6b5d7f773e3f8f1db5a2303c16d025842105ef6e1f0b62c17a316ff7",
     "working_tree_clean": true,
     "source_files_clean": true,
     "dirty_files": [],
-    "harness_description": "ForgeTune Authoritative Test Manifest (320 collected pytest items + 13 native C++ unit tests)"
+    "harness_description": "ForgeTune Authoritative Test Manifest (324 collected pytest items + 13 native C++ unit tests)"
   },
   "summary": {
-    "total_python_tests_collected": 320,
-    "total_python_tests_executed": 320,
-    "python_passed": 320,
+    "total_python_tests_collected": 324,
+    "total_python_tests_executed": 324,
+    "python_passed": 324,
     "python_skipped": 0,
     "python_failed": 0,
     "python_error": 0,
     "python_collection_error": 0,
     "native_cpp_tests": 13,
     "native_cpp_passed": 13,
-    "total_tests_available": 333,
-    "total_passing": 333,
+    "total_tests_available": 337,
+    "total_passing": 337,
     "total_blocked_by_sac": 0,
     "pytest_return_code": 0
   },
@@ -762,6 +763,18 @@
       "outcome": "passed"
     },
     "tests/correctness/test_audit_regressions.py::test_manifest_reconciliation_clean_build_and_bench_helpers": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_emit_cpp_source_cli_fallback_translates_errors_to_runtime_error": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_static_model_v2_abi_accepts_non_unit_compiled_batch_size": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_manifest_memory_plan_records_arena_and_conv2d_scratch_separately": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_gitless_provenance_hashing_and_tamper_detection": {
       "outcome": "passed"
     },
     "tests/correctness/test_differential.py::test_full_differential_hierarchy": {
