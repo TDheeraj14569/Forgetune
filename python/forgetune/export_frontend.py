@@ -140,7 +140,18 @@ def export_to_forgetune_ir(
         try:
             exported_program = torch.export.export(model, example_inputs, dynamic_shapes=dynamic_shapes)
         except Exception as e:
-            raise InvalidGraphError(f"torch.export.export failed: {e}") from e
+            # Older PyTorch 2.6 strict export shares Dynamo's global cache_size_limit
+            # across transient nn.Module instances and raises RecompileLimitExceeded
+            # when >8 distinct models are exported in one process. Reset Dynamo's cache
+            # and retry once before surfacing an export failure.
+            if hasattr(torch, "_dynamo") and type(e).__name__ == "RecompileLimitExceeded":
+                torch._dynamo.reset()
+                try:
+                    exported_program = torch.export.export(model, example_inputs, dynamic_shapes=dynamic_shapes)
+                except Exception as retry_err:
+                    raise InvalidGraphError(f"torch.export.export failed: {retry_err}") from retry_err
+            else:
+                raise InvalidGraphError(f"torch.export.export failed: {e}") from e
     
         graph_signature = exported_program.graph_signature
         state_dict = exported_program.state_dict

@@ -4524,6 +4524,60 @@ def test_gitless_provenance_hashing_and_tamper_detection(tmp_path):
     assert len(tampered["mismatches"]) == 4
 
 
+def test_export_recovers_from_dynamo_recompile_limit(monkeypatch):
+    """Exporting many transient nn.Module classes in one process recovers from Dynamo cache exhaustion."""
+    from forgetune.export_frontend import export_to_forgetune_ir
+
+    # 1. Real multi-model sequential export (> default cache_size_limit=8 on PyTorch 2.6)
+    x = torch.randn(2, 4, dtype=torch.float32)
+    for idx in range(12):
+        class _TransientLinear(torch.nn.Module):
+            def __init__(self, width=idx + 3):
+                super().__init__()
+                self.fc = torch.nn.Linear(4, width)
+
+            def forward(self, inp):
+                return torch.relu(self.fc(inp))
+
+        graph = export_to_forgetune_ir(_TransientLinear(), (x,), dynamic_batch=False)
+        assert any(n.op == "MATMUL" for n in graph.nodes.values())
+
+    # 2. Simulated RecompileLimitExceeded triggers exactly one _dynamo.reset() + retry
+    calls = {"export": 0, "reset": 0}
+    orig_export = torch.export.export
+    orig_reset = torch._dynamo.reset
+
+    class RecompileLimitExceeded(RuntimeError):
+        pass
+
+    def _flaky_export(*args, **kwargs):
+        calls["export"] += 1
+        if calls["export"] == 1:
+            raise RecompileLimitExceeded("cache_size_limit reached")
+        return orig_export(*args, **kwargs)
+
+    def _spy_reset():
+        calls["reset"] += 1
+        return orig_reset()
+
+    monkeypatch.setattr(torch.export, "export", _flaky_export)
+    monkeypatch.setattr(torch._dynamo, "reset", _spy_reset)
+
+    class _Simple(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.fc = torch.nn.Linear(4, 2)
+
+        def forward(self, inp):
+            return self.fc(inp)
+
+    graph2 = export_to_forgetune_ir(_Simple(), (x,), dynamic_batch=False)
+    assert calls["export"] == 2
+    assert calls["reset"] == 1
+    assert any(n.op == "ADD" for n in graph2.nodes.values())
+
+
+
 
 
 
