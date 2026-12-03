@@ -1,11 +1,11 @@
 # FORGETUNE V2.0 — FINAL THREE-ROUND VERIFICATION REPORT
 
-**Date:** 2026-12-03 14:55:03
+**Date:** 2026-12-03 15:52:21
 **Git Branch:** `v2.0-dev`
-**Source Revision:** `7730095e76a163a5aea830496ef749338c0f4479`
-**Git Index Fingerprint:** `38bfb8132bc65d10c1c4596dc486cf249136ea5e`
-**Code Source SHA-256:** `ca096636f06750a6023edcebf272b6e865113197eb8e2706143ee01d842ec270` *(OS-independent SHA-256 of canonical code/build/test/CI files; reproducible without `.git`)*
-**Pre-Report Source Tree SHA-256:** `c35cc96f80edd17d469c5c93203e458a03cad95c3870603adde9208b1e44d0b3` *(Fingerprint of clean tracked source tree prior to report emission)*
+**Source Revision:** `d08f39514e2dcf5ac420b393a991a5580a153943`
+**Git Index Fingerprint:** `3811a095e8155c95074b66761c9dddf6830f77a5`
+**Code Source SHA-256:** `c9542e00835d58affbc9277f93377a09a2036a95cda86aa8d5145dc1f661260c` *(OS-independent SHA-256 of canonical code/build/test/CI files; reproducible without `.git`)*
+**Pre-Report Source Tree SHA-256:** `ba683060f38fd1cf3efaabb847b9decbc548f936e7b71f6a9c0ee5414d00dcfc` *(Fingerprint of clean tracked source tree prior to report emission)*
 **Verification Mode:** `FULL`
 **Final Status:** **FULLY VERIFIED**
 
