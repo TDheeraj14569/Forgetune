@@ -1,9 +1,9 @@
 {
   "metadata": {
-    "run_id": "b03653bc-8269-4539-91df-64e5d1112d6a",
+    "run_id": "781e01ba-6f00-4f23-a381-6fd4805eda76",
     "experiment": "model_c_batch64_paired_100_blocks",
-    "date_utc": "2026-12-01T19:26:28Z",
-    "date": "2026-12-01T19:26:28Z",
+    "date_utc": "2026-12-03T08:55:05Z",
+    "date": "2026-12-03T08:55:05Z",
     "model": "Model C (Small CNN)",
     "batch_size": 64,
     "paired_blocks_count": 100,
@@ -13,47 +13,46 @@
     "bootstrap_replicates": 10000,
     "alpha": 0.05,
     "equivalence_margin_percent": 5.0,
-    "equivalence_margin_us": 17.26,
-    "equivalence_margin_raw_us": 17.255000000000003,
+    "equivalence_margin_us": 17.69,
+    "equivalence_margin_raw_us": 17.6925,
     "pytorch_threads": 1,
     "timing_boundary": "Excludes initial PyTorch-to-NumPy tensor input staging; includes native runtime shape validation, contiguous-array handling, output buffer allocation, and native kernel invocation.",
     "autocorrelation_interpretation": "Diagnostic lag-1 measurement; does not independently establish absence of temporal drift or thermal skew.",
-    "native_kernel_path": "build/artifacts/v2_small_cnn/fused_ikj_0235e578eef9/kernel_0235e578eef9.dll",
-    "cpp_source_path": "build/artifacts/v2_small_cnn/fused_ikj_0235e578eef9/kernel.cpp",
-    "candidate_id": "fused_ikj",
+    "native_kernel_path": "build/artifacts/v2_small_cnn/loop_ikj_fd87905f10d9/kernel_fd87905f10d9.dll",
+    "cpp_source_path": "build/artifacts/v2_small_cnn/loop_ikj_fd87905f10d9/kernel.cpp",
+    "candidate_id": "loop_ikj",
     "opt_level": "-O2",
     "candidate_config": {
-      "candidate_id": "fused_ikj",
-      "variant": "fused_ikj",
-      "enable_fusion": true,
+      "candidate_id": "loop_ikj",
+      "variant": "loop_ikj",
+      "enable_fusion": false,
       "opt_level": "-O2",
       "tile_m": null,
       "tile_n": null,
       "tile_k": null,
       "tile_sizes": null
     },
-    "kernel_sha256": "7466e87ed2b5e362794434d0519286227f197abb9ab38048a313e54ec9e41609",
-    "cpp_sha256": "b27fd856851580bf741d411eeeea247533e6789c6b61a462a1e9a43b6282a26d",
+    "kernel_sha256": "9fce6c204b2b6a7ac9e5e1eca21a8122983651a199807ccebcd26b6126537131",
+    "cpp_sha256": "eb11ddc7bbf3d5a8e4b3397e2f624b691b33fab9b57f9414af6d06fa5bf5ff3f",
     "graph_hash": "a26a45babdcce1ed77aa4c3e85bbf087a14dc5b69f21f92a42cc9d8e5d30b510",
-    "compiler_sources_fingerprint": "6820df7e076475614b3e07c69dbe7db8c06c4d21e574dcb48de471e5339c32b5",
+    "compiler_sources_fingerprint": "16d15a46ae640ceba198907faa51ad9b80d0f3189dcad36130d80ac4c77b5b65",
     "compiler_info": {
       "path": ".venv/Lib/site-packages/ziglang/zig.exe",
       "type": "zig",
       "version": "0.16.0"
     },
-    "git_commit": "87877a4a6614b1a91d3b9627514300bec58da987",
-    "code_source_sha256": "37d6b38f6b5d7f773e3f8f1db5a2303c16d025842105ef6e1f0b62c17a316ff7",
+    "git_commit": "110471a75d53fb4936e35b99a6f2534256dded27",
+    "code_source_sha256": "ca096636f06750a6023edcebf272b6e865113197eb8e2706143ee01d842ec270",
     "working_tree_clean": false,
     "source_files_clean": true,
     "dirty_files": [
       "reports/V2_BENCHMARK_REPORT.md",
       "reports/V2_MEMORY_REPORT.md",
-      "reports/v2_benchmark_report.json",
-      "reports/v2_codegen_latency_breakdown.json"
+      "reports/v2_benchmark_report.json"
     ],
-    "repo_source_tree_sha256": "8421ccb30d9263433e722ffe930747136fc353e24bdb0236397d9c92d2433682",
+    "repo_source_tree_sha256": "61de4dc1d4a14f88074c038fc2741d7f9ed4b8cb735e4e80cb9bcde76af2df5f",
     "benchmark_script_sha256": "0701b72cce0b47427492c9a77b178e8fccd023f2a1115f8704004720facb8675",
-    "artifact_manifest_sha256": "21048c253cb09f061d3ed78607fbf90659e63f5684c77e7fa863afda5927fb74",
+    "artifact_manifest_sha256": "4f8be66dd626cadcf3db7a2fd61857f7a28bacb61e4eb6985b3f50d2ad55a189",
     "execution_order_strategy": "deterministic_seeded_balanced_random_blocks (seed=42, 50 PT-first, 50 FT-first)",
     "python_version": "3.12.14 (main, Aug 14 2026, 15:40:22) [MSC v.1944 64 bit (AMD64)]",
     "torch_version": "2.14.1+cpu",
@@ -67,235 +66,235 @@
     "processor": "AMD64 Family 25 Model 117 Stepping 2, AuthenticAMD"
   },
   "summary_statistics": {
-    "pytorch_1thread_median_us": 345.1,
-    "forgetune_e2e_median_us": 283.05,
-    "mean_difference_us": 61.927,
-    "median_difference_us": 60.599999999999994,
-    "std_dev_us": 41.7351222024391,
-    "standard_error_us": 4.17,
+    "pytorch_1thread_median_us": 353.84999999999997,
+    "forgetune_e2e_median_us": 303.775,
+    "mean_difference_us": 56.326000000000015,
+    "median_difference_us": 47.67500000000004,
+    "std_dev_us": 39.561316990466864,
+    "standard_error_us": 3.96,
     "degrees_of_freedom": 99,
-    "autocorrelation_lag1": -0.1233,
-    "difference_iqr_us": 9.86,
-    "t_stat_zero": 14.84,
+    "autocorrelation_lag1": 0.1582,
+    "difference_iqr_us": 15.34,
+    "t_stat_zero": 14.24,
     "t_stat_zero_limit": "finite",
-    "p_val_zero": 6.556078772576822e-27,
-    "t_stat_non_inferiority": 18.97250944083073,
-    "t_stat_non_inferiority_display": 18.97,
+    "p_val_zero": 1.0752762048117686e-25,
+    "t_stat_non_inferiority": 18.709816970409843,
+    "t_stat_non_inferiority_display": 18.71,
     "t_stat_non_inferiority_limit": "finite",
-    "p_val_non_inferiority": 4.7846637905497814e-35,
+    "p_val_non_inferiority": 1.4121360906171934e-34,
     "ci_90_percent": [
-      55.0,
-      68.86
+      49.76,
+      62.89
     ],
     "ci_90_percent_raw": [
-      54.99733721997818,
-      68.85666278002182
+      49.75727391486443,
+      62.8947260851356
     ],
     "ci_95_percent": [
-      53.65,
-      70.21
+      48.48,
+      64.18
     ],
     "newey_west_hac": {
       "primary_bandwidth_lag": 4,
       "kernel": "Bartlett",
-      "standard_error_hac_us": 3.399,
-      "t_stat_zero_hac": 18.22,
+      "standard_error_hac_us": 4.448,
+      "t_stat_zero_hac": 12.66,
       "t_stat_zero_hac_limit": "finite",
-      "p_val_zero_hac": 2.1900514990125205e-33,
-      "t_stat_non_inferiority_hac": 23.29,
+      "p_val_zero_hac": 2.011603278038665e-22,
+      "t_stat_non_inferiority_hac": 16.64,
       "t_stat_non_inferiority_hac_limit": "finite",
-      "p_val_non_inferiority_hac": 2.8893185099195796e-42,
+      "p_val_non_inferiority_hac": 9.703873726412916e-31,
       "ci_90_percent_hac": [
-        56.28,
-        67.57
+        48.94,
+        63.71
       ],
       "ci_90_percent_hac_raw": [
-        56.28305130235897,
-        67.57094869764103
+        48.93982181510771,
+        63.712178184892316
       ],
       "ci_95_percent_hac": [
-        55.18,
-        68.67
+        47.5,
+        65.15
       ],
       "non_inferiority_pass_hac": true,
       "sensitivity_by_lag": {
         "1": {
           "lag": 1,
-          "se_hac_us": 3.888,
-          "se_hac_us_raw": 3.888079623297342,
-          "t_stat_zero_hac": 15.93,
-          "t_stat_zero_hac_raw": 15.927400156348114,
+          "se_hac_us": 4.236,
+          "se_hac_us_raw": 4.236241038043043,
+          "t_stat_zero_hac": 13.3,
+          "t_stat_zero_hac_raw": 13.296221696114852,
           "t_stat_zero_hac_limit": "finite",
-          "p_val_zero_hac": 4.5853710589829197e-29,
-          "t_stat_non_inferiority_hac": 20.37,
-          "t_stat_non_inferiority_hac_raw": 20.36532367432552,
+          "p_val_zero_hac": 9.387587467443998e-24,
+          "t_stat_non_inferiority_hac": 17.47,
+          "t_stat_non_inferiority_hac_raw": 17.472683762629643,
           "t_stat_non_inferiority_hac_limit": "finite",
-          "p_val_non_inferiority_hac": 1.7755582456409182e-37,
+          "p_val_non_inferiority_hac": 2.5941286143062235e-32,
           "ci_90_hac": [
-            55.47,
-            68.38
+            49.29,
+            63.36
           ],
           "ci_90_hac_raw": [
-            55.47126697958722,
-            68.38273302041279
+            49.29218284567711,
+            63.35981715432292
           ],
           "ci_95_hac": [
-            54.21,
-            69.64
+            47.92,
+            64.73
           ],
           "ci_95_hac_raw": [
-            54.21220650233568,
-            69.64179349766431
+            47.92037872130897,
+            64.73162127869107
           ],
           "non_inferiority_pass": true
         },
         "2": {
           "lag": 2,
-          "se_hac_us": 3.742,
-          "se_hac_us_raw": 3.741984449762808,
-          "t_stat_zero_hac": 16.55,
-          "t_stat_zero_hac_raw": 16.54924033795099,
+          "se_hac_us": 4.289,
+          "se_hac_us_raw": 4.289372516627577,
+          "t_stat_zero_hac": 13.13,
+          "t_stat_zero_hac_raw": 13.131524431989662,
           "t_stat_zero_hac_limit": "finite",
-          "p_val_zero_hac": 2.8834630082396916e-30,
-          "t_stat_non_inferiority_hac": 21.16,
-          "t_stat_non_inferiority_hac_raw": 21.160429997248944,
+          "p_val_zero_hac": 2.072236597841652e-23,
+          "t_stat_non_inferiority_hac": 17.26,
+          "t_stat_non_inferiority_hac_raw": 17.25625361590077,
           "t_stat_non_inferiority_hac_limit": "finite",
-          "p_val_non_inferiority_hac": 8.077555114015022e-39,
+          "p_val_non_inferiority_hac": 6.587582091395817e-32,
           "ci_90_hac": [
-            55.71,
-            68.14
+            49.2,
+            63.45
           ],
           "ci_90_hac_raw": [
-            55.71384211366073,
-            68.14015788633927
+            49.203963808529245,
+            63.448036191470784
           ],
           "ci_95_hac": [
-            54.5,
-            69.35
+            47.81,
+            64.84
           ],
           "ci_95_hac_raw": [
-            54.502091022207864,
-            69.35190897779214
+            47.81495434083868,
+            64.83704565916135
           ],
           "non_inferiority_pass": true
         },
         "3": {
           "lag": 3,
-          "se_hac_us": 3.559,
-          "se_hac_us_raw": 3.5585672061238354,
-          "t_stat_zero_hac": 17.4,
-          "t_stat_zero_hac_raw": 17.40222859734997,
+          "se_hac_us": 4.327,
+          "se_hac_us_raw": 4.326764272756259,
+          "t_stat_zero_hac": 13.02,
+          "t_stat_zero_hac_raw": 13.018042224916245,
           "t_stat_zero_hac_limit": "finite",
-          "p_val_zero_hac": 7.022510800156522e-32,
-          "t_stat_non_inferiority_hac": 22.25,
-          "t_stat_non_inferiority_hac_raw": 22.251090231972572,
+          "p_val_zero_hac": 3.5817740218342256e-23,
+          "t_stat_non_inferiority_hac": 17.11,
+          "t_stat_non_inferiority_hac_raw": 17.10712563336582,
           "t_stat_non_inferiority_hac_limit": "finite",
-          "p_val_non_inferiority_hac": 1.3128595673494755e-40,
+          "p_val_non_inferiority_hac": 1.2563364261341767e-31,
           "ci_90_hac": [
-            56.02,
-            67.84
+            49.14,
+            63.51
           ],
           "ci_90_hac_raw": [
-            56.018386482859896,
-            67.8356135171401
+            49.141878867345234,
+            63.510121132654795
           ],
           "ci_95_hac": [
-            54.87,
-            68.99
+            47.74,
+            64.91
           ],
           "ci_95_hac_raw": [
-            54.86603062624957,
-            68.98796937375043
+            47.74076098447857,
+            64.91123901552146
           ],
           "non_inferiority_pass": true
         },
         "4": {
           "lag": 4,
-          "se_hac_us": 3.399,
-          "se_hac_us_raw": 3.3991681280572164,
-          "t_stat_zero_hac": 18.22,
-          "t_stat_zero_hac_raw": 18.218280963758676,
+          "se_hac_us": 4.448,
+          "se_hac_us_raw": 4.448456713423207,
+          "t_stat_zero_hac": 12.66,
+          "t_stat_zero_hac_raw": 12.661919319128463,
           "t_stat_zero_hac_limit": "finite",
-          "p_val_zero_hac": 2.1900514990125205e-33,
-          "t_stat_non_inferiority_hac": 23.29,
-          "t_stat_non_inferiority_hac_raw": 23.294522958844116,
+          "p_val_zero_hac": 2.011603278038665e-22,
+          "t_stat_non_inferiority_hac": 16.64,
+          "t_stat_non_inferiority_hac_raw": 16.63914134010777,
           "t_stat_non_inferiority_hac_limit": "finite",
-          "p_val_non_inferiority_hac": 2.8893185099195796e-42,
+          "p_val_non_inferiority_hac": 9.703873726412916e-31,
           "ci_90_hac": [
-            56.28,
-            67.57
+            48.94,
+            63.71
           ],
           "ci_90_hac_raw": [
-            56.28305130235897,
-            67.57094869764103
+            48.93982181510771,
+            63.712178184892316
           ],
           "ci_95_hac": [
-            55.18,
-            68.67
+            47.5,
+            65.15
           ],
           "ci_95_hac_raw": [
-            55.1823129790166,
-            68.6716870209834
+            47.49929678082729,
+            65.15270321917274
           ],
           "non_inferiority_pass": true
         },
         "5": {
           "lag": 5,
-          "se_hac_us": 3.179,
-          "se_hac_us_raw": 3.178740174634179,
-          "t_stat_zero_hac": 19.48,
-          "t_stat_zero_hac_raw": 19.481617432644295,
+          "se_hac_us": 4.53,
+          "se_hac_us_raw": 4.53024220044212,
+          "t_stat_zero_hac": 12.43,
+          "t_stat_zero_hac_raw": 12.433330825999322,
           "t_stat_zero_hac_limit": "finite",
-          "p_val_zero_hac": 1.2037240997740851e-35,
-          "t_stat_non_inferiority_hac": 24.91,
-          "t_stat_non_inferiority_hac_raw": 24.909868579967394,
+          "p_val_zero_hac": 6.128945273574868e-22,
+          "t_stat_non_inferiority_hac": 16.34,
+          "t_stat_non_inferiority_hac_raw": 16.3387511583324,
           "t_stat_non_inferiority_hac_limit": "finite",
-          "p_val_non_inferiority_hac": 9.870246968790361e-45,
+          "p_val_non_inferiority_hac": 3.657582656170976e-30,
           "ci_90_hac": [
-            56.65,
-            67.2
+            48.8,
+            63.85
           ],
           "ci_90_hac_raw": [
-            56.649047926761504,
-            67.2049520732385
+            48.804025915770964,
+            63.847974084229065
           ],
           "ci_95_hac": [
-            55.62,
-            68.23
+            47.34,
+            65.31
           ],
           "ci_95_hac_raw": [
-            55.6196898608021,
-            68.2343101391979
+            47.337016631090606,
+            65.31498336890942
           ],
           "non_inferiority_pass": true
         },
         "10": {
           "lag": 10,
-          "se_hac_us": 2.098,
-          "se_hac_us_raw": 2.0980849617513746,
-          "t_stat_zero_hac": 29.52,
-          "t_stat_zero_hac_raw": 29.51596390467738,
+          "se_hac_us": 4.979,
+          "se_hac_us_raw": 4.97935454411513,
+          "t_stat_zero_hac": 11.31,
+          "t_stat_zero_hac_raw": 11.311907899100923,
           "t_stat_zero_hac_limit": "finite",
-          "p_val_zero_hac": 7.25093688260948e-51,
-          "t_stat_non_inferiority_hac": 37.74,
-          "t_stat_non_inferiority_hac_raw": 37.740130377705434,
+          "p_val_zero_hac": 1.5442509391358307e-19,
+          "t_stat_non_inferiority_hac": 14.87,
+          "t_stat_non_inferiority_hac_raw": 14.865079267649074,
           "t_stat_non_inferiority_hac_limit": "finite",
-          "p_val_non_inferiority_hac": 7.113868534319775e-61,
+          "p_val_non_inferiority_hac": 2.8938243406474065e-27,
           "ci_90_hac": [
-            58.44,
-            65.41
+            48.06,
+            64.59
           ],
           "ci_90_hac_raw": [
-            58.44335828493577,
-            65.41064171506423
+            48.05832375227824,
+            64.59367624772179
           ],
           "ci_95_hac": [
-            57.76,
-            66.09
+            46.45,
+            66.21
           ],
           "ci_95_hac_raw": [
-            57.763944253024384,
-            66.09005574697562
+            46.445880305607915,
+            66.20611969439211
           ],
           "non_inferiority_pass": true
         }
@@ -304,45 +303,45 @@
     "moving_block_bootstrap": {
       "block_size": 4,
       "mean_ci_90": [
-        55.87,
-        67.62
+        49.13,
+        62.91
       ],
       "mean_ci_95": [
-        54.55,
-        68.62
+        48.07,
+        64.59
       ],
       "median_ci_90": [
-        59.38,
-        62.25
+        46.35,
+        50.65
       ],
       "median_ci_95": [
-        59.12,
-        62.5
+        46.3,
+        51.95
       ]
     },
     "bootstrap_ci_90": [
-      55.87,
-      67.62
+      49.13,
+      62.91
     ],
     "bootstrap_ci_95": [
-      54.55,
-      68.62
+      48.07,
+      64.59
     ],
     "bootstrap_mean_ci_90": [
-      55.87,
-      67.62
+      49.13,
+      62.91
     ],
     "bootstrap_mean_ci_95": [
-      54.55,
-      68.62
+      48.07,
+      64.59
     ],
     "bootstrap_median_ci_90": [
-      59.38,
-      62.25
+      46.35,
+      50.65
     ],
     "bootstrap_median_ci_95": [
-      59.12,
-      62.5
+      46.3,
+      51.95
     ],
     "non_inferiority_pass": true,
     "non_inferiority_pass_hac": true,
@@ -354,702 +353,702 @@
     {
       "block_index": 1,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 354.15,
-      "forgetune_e2e_us": 286.75,
-      "paired_difference_us": 67.39999999999998
+      "pytorch_1thread_us": 439.15,
+      "forgetune_e2e_us": 302.15,
+      "paired_difference_us": 137.0
     },
     {
       "block_index": 2,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 340.15,
-      "forgetune_e2e_us": 284.1,
-      "paired_difference_us": 56.049999999999955
+      "pytorch_1thread_us": 451.0,
+      "forgetune_e2e_us": 298.85,
+      "paired_difference_us": 152.14999999999998
     },
     {
       "block_index": 3,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 357.6,
-      "forgetune_e2e_us": 281.95,
-      "paired_difference_us": 75.65000000000003
+      "pytorch_1thread_us": 337.3,
+      "forgetune_e2e_us": 298.55,
+      "paired_difference_us": 38.75
     },
     {
       "block_index": 4,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 353.29999999999995,
-      "forgetune_e2e_us": 283.0,
-      "paired_difference_us": 70.29999999999995
+      "pytorch_1thread_us": 341.8,
+      "forgetune_e2e_us": 300.8,
+      "paired_difference_us": 41.0
     },
     {
       "block_index": 5,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 339.15,
-      "forgetune_e2e_us": 282.0,
-      "paired_difference_us": 57.14999999999998
+      "pytorch_1thread_us": 347.75,
+      "forgetune_e2e_us": 300.5,
+      "paired_difference_us": 47.25
     },
     {
       "block_index": 6,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 343.75,
-      "forgetune_e2e_us": 281.9,
-      "paired_difference_us": 61.85000000000002
+      "pytorch_1thread_us": 346.8,
+      "forgetune_e2e_us": 300.5,
+      "paired_difference_us": 46.30000000000001
     },
     {
       "block_index": 7,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 349.6,
-      "forgetune_e2e_us": 282.0,
-      "paired_difference_us": 67.60000000000002
+      "pytorch_1thread_us": 345.95000000000005,
+      "forgetune_e2e_us": 300.6,
+      "paired_difference_us": 45.35000000000002
     },
     {
       "block_index": 8,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 343.95000000000005,
-      "forgetune_e2e_us": 282.7,
-      "paired_difference_us": 61.25000000000006
+      "pytorch_1thread_us": 346.79999999999995,
+      "forgetune_e2e_us": 301.95,
+      "paired_difference_us": 44.849999999999966
     },
     {
       "block_index": 9,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 356.9,
-      "forgetune_e2e_us": 283.7,
-      "paired_difference_us": 73.19999999999999
+      "pytorch_1thread_us": 342.45,
+      "forgetune_e2e_us": 302.0,
+      "paired_difference_us": 40.44999999999999
     },
     {
       "block_index": 10,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 341.6,
-      "forgetune_e2e_us": 284.1,
-      "paired_difference_us": 57.5
+      "pytorch_1thread_us": 350.5,
+      "forgetune_e2e_us": 304.15,
+      "paired_difference_us": 46.35000000000002
     },
     {
       "block_index": 11,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 354.35,
-      "forgetune_e2e_us": 283.0,
-      "paired_difference_us": 71.35000000000002
+      "pytorch_1thread_us": 359.15,
+      "forgetune_e2e_us": 304.45000000000005,
+      "paired_difference_us": 54.69999999999993
     },
     {
       "block_index": 12,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 343.29999999999995,
-      "forgetune_e2e_us": 282.8,
-      "paired_difference_us": 60.49999999999994
+      "pytorch_1thread_us": 350.6,
+      "forgetune_e2e_us": 301.05,
+      "paired_difference_us": 49.55000000000001
     },
     {
       "block_index": 13,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 345.45,
-      "forgetune_e2e_us": 284.45,
-      "paired_difference_us": 61.0
+      "pytorch_1thread_us": 345.70000000000005,
+      "forgetune_e2e_us": 300.79999999999995,
+      "paired_difference_us": 44.90000000000009
     },
     {
       "block_index": 14,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 346.9,
-      "forgetune_e2e_us": 284.4,
-      "paired_difference_us": 62.5
+      "pytorch_1thread_us": 355.85,
+      "forgetune_e2e_us": 300.4,
+      "paired_difference_us": 55.450000000000045
     },
     {
       "block_index": 15,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 354.75,
-      "forgetune_e2e_us": 283.25,
-      "paired_difference_us": 71.5
+      "pytorch_1thread_us": 340.95,
+      "forgetune_e2e_us": 300.3,
+      "paired_difference_us": 40.64999999999998
     },
     {
       "block_index": 16,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 355.75,
-      "forgetune_e2e_us": 285.45,
-      "paired_difference_us": 70.30000000000001
+      "pytorch_1thread_us": 355.95,
+      "forgetune_e2e_us": 300.5,
+      "paired_difference_us": 55.44999999999999
     },
     {
       "block_index": 17,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 345.15,
-      "forgetune_e2e_us": 282.65,
-      "paired_difference_us": 62.5
+      "pytorch_1thread_us": 349.75,
+      "forgetune_e2e_us": 303.9,
+      "paired_difference_us": 45.85000000000002
     },
     {
       "block_index": 18,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 343.0,
-      "forgetune_e2e_us": 288.65,
-      "paired_difference_us": 54.35000000000002
+      "pytorch_1thread_us": 352.55,
+      "forgetune_e2e_us": 303.3,
+      "paired_difference_us": 49.25
     },
     {
       "block_index": 19,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 341.05,
-      "forgetune_e2e_us": 282.3,
-      "paired_difference_us": 58.75
+      "pytorch_1thread_us": 353.79999999999995,
+      "forgetune_e2e_us": 303.3,
+      "paired_difference_us": 50.49999999999994
     },
     {
       "block_index": 20,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 337.5,
-      "forgetune_e2e_us": 283.05,
-      "paired_difference_us": 54.44999999999999
+      "pytorch_1thread_us": 348.4,
+      "forgetune_e2e_us": 307.1,
+      "paired_difference_us": 41.299999999999955
     },
     {
       "block_index": 21,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 344.25,
-      "forgetune_e2e_us": 285.9,
-      "paired_difference_us": 58.35000000000002
+      "pytorch_1thread_us": 346.95,
+      "forgetune_e2e_us": 306.5,
+      "paired_difference_us": 40.44999999999999
     },
     {
       "block_index": 22,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 347.79999999999995,
-      "forgetune_e2e_us": 282.6,
-      "paired_difference_us": 65.19999999999993
+      "pytorch_1thread_us": 356.0,
+      "forgetune_e2e_us": 302.65,
+      "paired_difference_us": 53.35000000000002
     },
     {
       "block_index": 23,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 354.25,
-      "forgetune_e2e_us": 283.1,
-      "paired_difference_us": 71.14999999999998
+      "pytorch_1thread_us": 339.75,
+      "forgetune_e2e_us": 302.3,
+      "paired_difference_us": 37.44999999999999
     },
     {
       "block_index": 24,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 348.7,
-      "forgetune_e2e_us": 284.6,
-      "paired_difference_us": 64.09999999999997
+      "pytorch_1thread_us": 377.0,
+      "forgetune_e2e_us": 299.5,
+      "paired_difference_us": 77.5
     },
     {
       "block_index": 25,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 441.9,
-      "forgetune_e2e_us": 285.6,
-      "paired_difference_us": 156.29999999999995
+      "pytorch_1thread_us": 341.0,
+      "forgetune_e2e_us": 300.9,
+      "paired_difference_us": 40.10000000000002
     },
     {
       "block_index": 26,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 581.9000000000001,
-      "forgetune_e2e_us": 413.5,
-      "paired_difference_us": 168.4000000000001
+      "pytorch_1thread_us": 341.35,
+      "forgetune_e2e_us": 300.85,
+      "paired_difference_us": 40.5
     },
     {
       "block_index": 27,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 370.35,
-      "forgetune_e2e_us": 373.65,
-      "paired_difference_us": -3.2999999999999545
+      "pytorch_1thread_us": 345.45000000000005,
+      "forgetune_e2e_us": 301.7,
+      "paired_difference_us": 43.75000000000006
     },
     {
       "block_index": 28,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 361.35,
-      "forgetune_e2e_us": 285.85,
-      "paired_difference_us": 75.5
+      "pytorch_1thread_us": 347.4,
+      "forgetune_e2e_us": 300.7,
+      "paired_difference_us": 46.69999999999999
     },
     {
       "block_index": 29,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 350.3,
-      "forgetune_e2e_us": 369.45,
-      "paired_difference_us": -19.149999999999977
+      "pytorch_1thread_us": 349.4,
+      "forgetune_e2e_us": 300.3,
+      "paired_difference_us": 49.099999999999966
     },
     {
       "block_index": 30,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 347.65,
-      "forgetune_e2e_us": 302.45,
-      "paired_difference_us": 45.19999999999999
+      "pytorch_1thread_us": 346.95,
+      "forgetune_e2e_us": 302.15,
+      "paired_difference_us": 44.80000000000001
     },
     {
       "block_index": 31,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 349.29999999999995,
-      "forgetune_e2e_us": 476.15,
-      "paired_difference_us": -126.85000000000002
+      "pytorch_1thread_us": 349.05,
+      "forgetune_e2e_us": 301.55,
+      "paired_difference_us": 47.5
     },
     {
       "block_index": 32,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 340.65,
-      "forgetune_e2e_us": 284.15,
-      "paired_difference_us": 56.5
+      "pytorch_1thread_us": 341.4,
+      "forgetune_e2e_us": 310.3,
+      "paired_difference_us": 31.099999999999966
     },
     {
       "block_index": 33,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 467.65,
-      "forgetune_e2e_us": 284.1,
-      "paired_difference_us": 183.54999999999995
+      "pytorch_1thread_us": 350.3,
+      "forgetune_e2e_us": 308.15,
+      "paired_difference_us": 42.150000000000034
     },
     {
       "block_index": 34,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 348.4,
-      "forgetune_e2e_us": 284.45,
-      "paired_difference_us": 63.94999999999999
+      "pytorch_1thread_us": 351.5,
+      "forgetune_e2e_us": 305.95,
+      "paired_difference_us": 45.55000000000001
     },
     {
       "block_index": 35,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 349.5,
-      "forgetune_e2e_us": 287.79999999999995,
-      "paired_difference_us": 61.700000000000045
+      "pytorch_1thread_us": 352.45000000000005,
+      "forgetune_e2e_us": 303.54999999999995,
+      "paired_difference_us": 48.90000000000009
     },
     {
       "block_index": 36,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 358.55,
-      "forgetune_e2e_us": 286.35,
-      "paired_difference_us": 72.19999999999999
+      "pytorch_1thread_us": 349.1,
+      "forgetune_e2e_us": 301.7,
+      "paired_difference_us": 47.400000000000034
     },
     {
       "block_index": 37,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 346.75,
-      "forgetune_e2e_us": 286.45,
-      "paired_difference_us": 60.30000000000001
+      "pytorch_1thread_us": 345.95,
+      "forgetune_e2e_us": 305.0,
+      "paired_difference_us": 40.94999999999999
     },
     {
       "block_index": 38,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 353.5,
-      "forgetune_e2e_us": 299.9,
-      "paired_difference_us": 53.60000000000002
+      "pytorch_1thread_us": 353.45,
+      "forgetune_e2e_us": 310.1,
+      "paired_difference_us": 43.349999999999966
     },
     {
       "block_index": 39,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 394.5,
-      "forgetune_e2e_us": 282.79999999999995,
-      "paired_difference_us": 111.70000000000005
+      "pytorch_1thread_us": 358.1,
+      "forgetune_e2e_us": 303.05,
+      "paired_difference_us": 55.05000000000001
     },
     {
       "block_index": 40,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 347.1,
-      "forgetune_e2e_us": 282.6,
-      "paired_difference_us": 64.5
+      "pytorch_1thread_us": 354.4,
+      "forgetune_e2e_us": 310.15,
+      "paired_difference_us": 44.25
     },
     {
       "block_index": 41,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 348.54999999999995,
-      "forgetune_e2e_us": 282.8,
-      "paired_difference_us": 65.74999999999994
+      "pytorch_1thread_us": 349.35,
+      "forgetune_e2e_us": 301.45,
+      "paired_difference_us": 47.900000000000034
     },
     {
       "block_index": 42,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 343.85,
-      "forgetune_e2e_us": 433.75,
-      "paired_difference_us": -89.89999999999998
+      "pytorch_1thread_us": 350.4,
+      "forgetune_e2e_us": 308.7,
+      "paired_difference_us": 41.69999999999999
     },
     {
       "block_index": 43,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 342.05,
-      "forgetune_e2e_us": 282.4,
-      "paired_difference_us": 59.650000000000034
+      "pytorch_1thread_us": 359.25,
+      "forgetune_e2e_us": 307.3,
+      "paired_difference_us": 51.94999999999999
     },
     {
       "block_index": 44,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 347.2,
-      "forgetune_e2e_us": 282.35,
-      "paired_difference_us": 64.84999999999997
+      "pytorch_1thread_us": 355.0,
+      "forgetune_e2e_us": 305.6,
+      "paired_difference_us": 49.39999999999998
     },
     {
       "block_index": 45,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 337.9,
-      "forgetune_e2e_us": 285.35,
-      "paired_difference_us": 52.549999999999955
+      "pytorch_1thread_us": 358.85,
+      "forgetune_e2e_us": 300.5,
+      "paired_difference_us": 58.35000000000002
     },
     {
       "block_index": 46,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 342.25,
-      "forgetune_e2e_us": 283.05,
-      "paired_difference_us": 59.19999999999999
+      "pytorch_1thread_us": 365.4,
+      "forgetune_e2e_us": 309.15,
+      "paired_difference_us": 56.25
     },
     {
       "block_index": 47,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 337.35,
-      "forgetune_e2e_us": 282.3,
-      "paired_difference_us": 55.05000000000001
+      "pytorch_1thread_us": 342.54999999999995,
+      "forgetune_e2e_us": 313.45000000000005,
+      "paired_difference_us": 29.09999999999991
     },
     {
       "block_index": 48,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 342.6,
-      "forgetune_e2e_us": 282.9,
-      "paired_difference_us": 59.700000000000045
+      "pytorch_1thread_us": 347.45000000000005,
+      "forgetune_e2e_us": 301.2,
+      "paired_difference_us": 46.25000000000006
     },
     {
       "block_index": 49,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 341.95000000000005,
-      "forgetune_e2e_us": 282.70000000000005,
-      "paired_difference_us": 59.25
+      "pytorch_1thread_us": 358.5,
+      "forgetune_e2e_us": 304.85,
+      "paired_difference_us": 53.64999999999998
     },
     {
       "block_index": 50,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 344.15,
-      "forgetune_e2e_us": 283.65,
-      "paired_difference_us": 60.5
+      "pytorch_1thread_us": 357.35,
+      "forgetune_e2e_us": 429.25,
+      "paired_difference_us": -71.89999999999998
     },
     {
       "block_index": 51,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 421.6,
-      "forgetune_e2e_us": 286.6,
-      "paired_difference_us": 135.0
+      "pytorch_1thread_us": 378.0,
+      "forgetune_e2e_us": 313.8,
+      "paired_difference_us": 64.19999999999999
     },
     {
       "block_index": 52,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 349.75,
-      "forgetune_e2e_us": 282.5,
-      "paired_difference_us": 67.25
+      "pytorch_1thread_us": 351.35,
+      "forgetune_e2e_us": 303.65,
+      "paired_difference_us": 47.700000000000045
     },
     {
       "block_index": 53,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 338.4,
-      "forgetune_e2e_us": 282.15,
-      "paired_difference_us": 56.25
+      "pytorch_1thread_us": 351.79999999999995,
+      "forgetune_e2e_us": 304.5,
+      "paired_difference_us": 47.299999999999955
     },
     {
       "block_index": 54,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 342.29999999999995,
-      "forgetune_e2e_us": 282.2,
-      "paired_difference_us": 60.099999999999966
+      "pytorch_1thread_us": 424.0,
+      "forgetune_e2e_us": 466.95,
+      "paired_difference_us": -42.94999999999999
     },
     {
       "block_index": 55,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 342.04999999999995,
-      "forgetune_e2e_us": 282.54999999999995,
-      "paired_difference_us": 59.5
+      "pytorch_1thread_us": 443.85,
+      "forgetune_e2e_us": 303.04999999999995,
+      "paired_difference_us": 140.80000000000007
     },
     {
       "block_index": 56,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 341.1,
-      "forgetune_e2e_us": 282.05,
-      "paired_difference_us": 59.05000000000001
+      "pytorch_1thread_us": 348.5,
+      "forgetune_e2e_us": 317.79999999999995,
+      "paired_difference_us": 30.700000000000045
     },
     {
       "block_index": 57,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 339.35,
-      "forgetune_e2e_us": 283.35,
-      "paired_difference_us": 56.0
+      "pytorch_1thread_us": 353.1,
+      "forgetune_e2e_us": 312.6,
+      "paired_difference_us": 40.5
     },
     {
       "block_index": 58,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 344.15,
-      "forgetune_e2e_us": 283.65,
-      "paired_difference_us": 60.5
+      "pytorch_1thread_us": 385.0,
+      "forgetune_e2e_us": 305.29999999999995,
+      "paired_difference_us": 79.70000000000005
     },
     {
       "block_index": 59,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 353.75,
-      "forgetune_e2e_us": 282.25,
-      "paired_difference_us": 71.5
+      "pytorch_1thread_us": 355.7,
+      "forgetune_e2e_us": 304.25,
+      "paired_difference_us": 51.44999999999999
     },
     {
       "block_index": 60,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 339.95,
-      "forgetune_e2e_us": 282.1,
-      "paired_difference_us": 57.849999999999966
+      "pytorch_1thread_us": 401.55,
+      "forgetune_e2e_us": 302.65,
+      "paired_difference_us": 98.90000000000003
     },
     {
       "block_index": 61,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 340.25,
-      "forgetune_e2e_us": 282.2,
-      "paired_difference_us": 58.05000000000001
+      "pytorch_1thread_us": 343.85,
+      "forgetune_e2e_us": 313.35,
+      "paired_difference_us": 30.5
     },
     {
       "block_index": 62,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 344.70000000000005,
-      "forgetune_e2e_us": 282.70000000000005,
-      "paired_difference_us": 62.0
+      "pytorch_1thread_us": 338.6,
+      "forgetune_e2e_us": 301.9,
+      "paired_difference_us": 36.700000000000045
     },
     {
       "block_index": 63,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 341.95000000000005,
-      "forgetune_e2e_us": 283.4,
-      "paired_difference_us": 58.55000000000007
+      "pytorch_1thread_us": 388.75,
+      "forgetune_e2e_us": 302.25,
+      "paired_difference_us": 86.5
     },
     {
       "block_index": 64,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 538.35,
-      "forgetune_e2e_us": 300.65,
-      "paired_difference_us": 237.70000000000005
+      "pytorch_1thread_us": 387.25,
+      "forgetune_e2e_us": 341.4,
+      "paired_difference_us": 45.85000000000002
     },
     {
       "block_index": 65,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 338.5,
-      "forgetune_e2e_us": 431.20000000000005,
-      "paired_difference_us": -92.70000000000005
+      "pytorch_1thread_us": 372.65,
+      "forgetune_e2e_us": 310.15,
+      "paired_difference_us": 62.5
     },
     {
       "block_index": 66,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 341.65,
-      "forgetune_e2e_us": 282.0,
-      "paired_difference_us": 59.64999999999998
+      "pytorch_1thread_us": 346.8,
+      "forgetune_e2e_us": 400.9,
+      "paired_difference_us": -54.099999999999966
     },
     {
       "block_index": 67,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 335.15,
-      "forgetune_e2e_us": 282.05,
-      "paired_difference_us": 53.099999999999966
+      "pytorch_1thread_us": 364.85,
+      "forgetune_e2e_us": 319.45,
+      "paired_difference_us": 45.400000000000034
     },
     {
       "block_index": 68,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 334.75,
-      "forgetune_e2e_us": 281.95,
-      "paired_difference_us": 52.80000000000001
+      "pytorch_1thread_us": 421.15,
+      "forgetune_e2e_us": 313.95000000000005,
+      "paired_difference_us": 107.19999999999993
     },
     {
       "block_index": 69,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 338.29999999999995,
-      "forgetune_e2e_us": 281.8,
-      "paired_difference_us": 56.49999999999994
+      "pytorch_1thread_us": 381.9,
+      "forgetune_e2e_us": 328.65,
+      "paired_difference_us": 53.25
     },
     {
       "block_index": 70,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 342.65,
-      "forgetune_e2e_us": 281.95,
-      "paired_difference_us": 60.69999999999999
+      "pytorch_1thread_us": 370.6,
+      "forgetune_e2e_us": 328.15,
+      "paired_difference_us": 42.450000000000045
     },
     {
       "block_index": 71,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 338.4,
-      "forgetune_e2e_us": 282.0,
-      "paired_difference_us": 56.39999999999998
+      "pytorch_1thread_us": 492.95,
+      "forgetune_e2e_us": 393.5,
+      "paired_difference_us": 99.44999999999999
     },
     {
       "block_index": 72,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 342.65,
-      "forgetune_e2e_us": 281.9,
-      "paired_difference_us": 60.75
+      "pytorch_1thread_us": 402.7,
+      "forgetune_e2e_us": 310.85,
+      "paired_difference_us": 91.84999999999997
     },
     {
       "block_index": 73,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 342.6,
-      "forgetune_e2e_us": 283.8,
-      "paired_difference_us": 58.80000000000001
+      "pytorch_1thread_us": 379.4,
+      "forgetune_e2e_us": 325.25,
+      "paired_difference_us": 54.14999999999998
     },
     {
       "block_index": 74,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 338.95,
-      "forgetune_e2e_us": 282.2,
-      "paired_difference_us": 56.75
+      "pytorch_1thread_us": 382.35,
+      "forgetune_e2e_us": 303.0,
+      "paired_difference_us": 79.35000000000002
     },
     {
       "block_index": 75,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 340.6,
-      "forgetune_e2e_us": 282.4,
-      "paired_difference_us": 58.200000000000045
+      "pytorch_1thread_us": 375.8,
+      "forgetune_e2e_us": 306.1,
+      "paired_difference_us": 69.69999999999999
     },
     {
       "block_index": 76,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 339.9,
-      "forgetune_e2e_us": 286.8,
-      "paired_difference_us": 53.099999999999966
+      "pytorch_1thread_us": 359.8,
+      "forgetune_e2e_us": 302.29999999999995,
+      "paired_difference_us": 57.50000000000006
     },
     {
       "block_index": 77,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 337.95000000000005,
-      "forgetune_e2e_us": 282.6,
-      "paired_difference_us": 55.35000000000002
+      "pytorch_1thread_us": 347.4,
+      "forgetune_e2e_us": 315.85,
+      "paired_difference_us": 31.549999999999955
     },
     {
       "block_index": 78,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 343.25,
-      "forgetune_e2e_us": 285.55,
-      "paired_difference_us": 57.69999999999999
+      "pytorch_1thread_us": 365.15,
+      "forgetune_e2e_us": 302.1,
+      "paired_difference_us": 63.049999999999955
     },
     {
       "block_index": 79,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 389.29999999999995,
-      "forgetune_e2e_us": 282.4,
-      "paired_difference_us": 106.89999999999998
+      "pytorch_1thread_us": 354.6,
+      "forgetune_e2e_us": 302.3,
+      "paired_difference_us": 52.30000000000001
     },
     {
       "block_index": 80,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 336.95,
-      "forgetune_e2e_us": 282.6,
-      "paired_difference_us": 54.349999999999966
+      "pytorch_1thread_us": 353.05,
+      "forgetune_e2e_us": 303.20000000000005,
+      "paired_difference_us": 49.849999999999966
     },
     {
       "block_index": 81,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 340.25,
-      "forgetune_e2e_us": 282.65,
-      "paired_difference_us": 57.60000000000002
+      "pytorch_1thread_us": 446.35,
+      "forgetune_e2e_us": 308.3,
+      "paired_difference_us": 138.05
     },
     {
       "block_index": 82,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 344.9,
-      "forgetune_e2e_us": 288.55,
-      "paired_difference_us": 56.349999999999966
+      "pytorch_1thread_us": 370.1,
+      "forgetune_e2e_us": 304.1,
+      "paired_difference_us": 66.0
     },
     {
       "block_index": 83,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 351.29999999999995,
-      "forgetune_e2e_us": 284.4,
-      "paired_difference_us": 66.89999999999998
+      "pytorch_1thread_us": 338.9,
+      "forgetune_e2e_us": 301.0,
+      "paired_difference_us": 37.89999999999998
     },
     {
       "block_index": 84,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 350.45000000000005,
-      "forgetune_e2e_us": 286.15,
-      "paired_difference_us": 64.30000000000007
+      "pytorch_1thread_us": 346.85,
+      "forgetune_e2e_us": 299.2,
+      "paired_difference_us": 47.650000000000034
     },
     {
       "block_index": 85,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 364.15,
-      "forgetune_e2e_us": 290.04999999999995,
-      "paired_difference_us": 74.10000000000002
+      "pytorch_1thread_us": 346.65,
+      "forgetune_e2e_us": 299.05,
+      "paired_difference_us": 47.599999999999966
     },
     {
       "block_index": 86,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 345.6,
-      "forgetune_e2e_us": 285.75,
-      "paired_difference_us": 59.85000000000002
+      "pytorch_1thread_us": 353.9,
+      "forgetune_e2e_us": 308.20000000000005,
+      "paired_difference_us": 45.69999999999993
     },
     {
       "block_index": 87,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 347.04999999999995,
-      "forgetune_e2e_us": 283.05,
-      "paired_difference_us": 63.99999999999994
+      "pytorch_1thread_us": 350.79999999999995,
+      "forgetune_e2e_us": 306.25,
+      "paired_difference_us": 44.549999999999955
     },
     {
       "block_index": 88,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 346.55,
-      "forgetune_e2e_us": 283.85,
-      "paired_difference_us": 62.69999999999999
+      "pytorch_1thread_us": 516.6500000000001,
+      "forgetune_e2e_us": 333.20000000000005,
+      "paired_difference_us": 183.45000000000005
     },
     {
       "block_index": 89,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 348.45,
-      "forgetune_e2e_us": 282.4,
-      "paired_difference_us": 66.05000000000001
+      "pytorch_1thread_us": 568.1,
+      "forgetune_e2e_us": 315.45,
+      "paired_difference_us": 252.65000000000003
     },
     {
       "block_index": 90,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 355.8,
-      "forgetune_e2e_us": 282.95000000000005,
-      "paired_difference_us": 72.84999999999997
+      "pytorch_1thread_us": 360.6,
+      "forgetune_e2e_us": 303.6,
+      "paired_difference_us": 57.0
     },
     {
       "block_index": 91,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 343.04999999999995,
-      "forgetune_e2e_us": 284.65,
-      "paired_difference_us": 58.39999999999998
+      "pytorch_1thread_us": 357.65,
+      "forgetune_e2e_us": 303.05,
+      "paired_difference_us": 54.599999999999966
     },
     {
       "block_index": 92,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 351.35,
-      "forgetune_e2e_us": 282.55,
-      "paired_difference_us": 68.80000000000001
+      "pytorch_1thread_us": 366.5,
+      "forgetune_e2e_us": 330.54999999999995,
+      "paired_difference_us": 35.950000000000045
     },
     {
       "block_index": 93,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 344.15,
-      "forgetune_e2e_us": 282.65,
-      "paired_difference_us": 61.5
+      "pytorch_1thread_us": 440.20000000000005,
+      "forgetune_e2e_us": 312.05,
+      "paired_difference_us": 128.15000000000003
     },
     {
       "block_index": 94,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 336.79999999999995,
-      "forgetune_e2e_us": 283.0,
-      "paired_difference_us": 53.799999999999955
+      "pytorch_1thread_us": 374.05,
+      "forgetune_e2e_us": 301.4,
+      "paired_difference_us": 72.65000000000003
     },
     {
       "block_index": 95,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 347.4,
-      "forgetune_e2e_us": 282.3,
-      "paired_difference_us": 65.09999999999997
+      "pytorch_1thread_us": 389.70000000000005,
+      "forgetune_e2e_us": 301.45000000000005,
+      "paired_difference_us": 88.25
     },
     {
       "block_index": 96,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 353.4,
-      "forgetune_e2e_us": 282.0,
-      "paired_difference_us": 71.39999999999998
+      "pytorch_1thread_us": 388.20000000000005,
+      "forgetune_e2e_us": 314.65,
+      "paired_difference_us": 73.55000000000007
     },
     {
       "block_index": 97,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 351.54999999999995,
-      "forgetune_e2e_us": 286.75,
-      "paired_difference_us": 64.79999999999995
+      "pytorch_1thread_us": 397.9,
+      "forgetune_e2e_us": 309.1,
+      "paired_difference_us": 88.79999999999995
     },
     {
       "block_index": 98,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 350.3,
-      "forgetune_e2e_us": 283.35,
-      "paired_difference_us": 66.94999999999999
+      "pytorch_1thread_us": 379.4,
+      "forgetune_e2e_us": 334.55,
+      "paired_difference_us": 44.849999999999966
     },
     {
       "block_index": 99,
       "order": "FT_then_PT",
-      "pytorch_1thread_us": 345.75,
-      "forgetune_e2e_us": 282.5,
-      "paired_difference_us": 63.25
+      "pytorch_1thread_us": 342.65,
+      "forgetune_e2e_us": 339.35,
+      "paired_difference_us": 3.2999999999999545
     },
     {
       "block_index": 100,
       "order": "PT_then_FT",
-      "pytorch_1thread_us": 345.05,
-      "forgetune_e2e_us": 283.35,
-      "paired_difference_us": 61.69999999999999
+      "pytorch_1thread_us": 350.1,
+      "forgetune_e2e_us": 301.05,
+      "paired_difference_us": 49.05000000000001
     }
   ]
 }
