@@ -1,28 +1,28 @@
 {
   "metadata": {
-    "timestamp": "2026-12-01T19:39:08Z",
+    "timestamp": "2026-12-03T09:06:01Z",
     "os_platform": "win32",
     "python_version": "3.12.14 (main, Aug 14 2026, 15:40:22) [MSC v.1944 64 bit (AMD64)]",
-    "git_commit": "bb9df048367ffa7c4ca2b182a9c299fd2a6d968c",
+    "git_commit": "7730095e76a163a5aea830496ef749338c0f4479",
     "git_branch": "v2.0-dev",
-    "code_source_sha256": "37d6b38f6b5d7f773e3f8f1db5a2303c16d025842105ef6e1f0b62c17a316ff7",
+    "code_source_sha256": "ca096636f06750a6023edcebf272b6e865113197eb8e2706143ee01d842ec270",
     "working_tree_clean": true,
     "source_files_clean": true,
     "dirty_files": [],
-    "harness_description": "ForgeTune Authoritative Test Manifest (324 collected pytest items + 13 native C++ unit tests)"
+    "harness_description": "ForgeTune Authoritative Test Manifest (325 collected pytest items + 13 native C++ unit tests)"
   },
   "summary": {
-    "total_python_tests_collected": 324,
-    "total_python_tests_executed": 324,
-    "python_passed": 324,
+    "total_python_tests_collected": 325,
+    "total_python_tests_executed": 325,
+    "python_passed": 325,
     "python_skipped": 0,
     "python_failed": 0,
     "python_error": 0,
     "python_collection_error": 0,
     "native_cpp_tests": 13,
     "native_cpp_passed": 13,
-    "total_tests_available": 337,
-    "total_passing": 337,
+    "total_tests_available": 338,
+    "total_passing": 338,
     "total_blocked_by_sac": 0,
     "pytest_return_code": 0
   },
@@ -775,6 +775,9 @@
       "outcome": "passed"
     },
     "tests/correctness/test_audit_regressions.py::test_gitless_provenance_hashing_and_tamper_detection": {
+      "outcome": "passed"
+    },
+    "tests/correctness/test_audit_regressions.py::test_export_recovers_from_dynamo_recompile_limit": {
       "outcome": "passed"
     },
     "tests/correctness/test_differential.py::test_full_differential_hierarchy": {
